@@ -1,0 +1,308 @@
+# Fake devices for the test bench.
+#
+# Every entity in plan.md's naming convention exists here with the exact same
+# entity id, so the app and the automations can be built before the hardware
+# arrives. `make smoke` fails if one is missing.
+#
+# Controllable devices (lights, curtains, AC, plugs) are "optimistic": they
+# simply remember the last command. Sensors, doors, motion, alerts, presence
+# and the vacuum's state are driven by the `bench_*` helpers at the bottom of
+# this file. Flip those in the bench UI to simulate the real world.
+#
+# This package is never deployed to the hub.
+
+template:
+  # --- Lights: dimmable, tunable white 2200-6500K (plan.md section 3) -------
+  - light:
+      - default_entity_id: light.living_arc_lamp
+        unique_id: bench_living_arc_lamp
+        name: Living arc lamp
+        <<: &bench_light
+          optimistic: true
+          min_kelvin: "2200"
+          max_kelvin: "6500"
+          turn_on: []
+          turn_off: []
+          set_level: []
+          set_temperature: []
+      - default_entity_id: light.living_mushroom_lamp
+        unique_id: bench_living_mushroom_lamp
+        name: Living mushroom lamp
+        <<: *bench_light
+      - default_entity_id: light.living_tv_backlight
+        unique_id: bench_living_tv_backlight
+        name: Living TV backlight
+        <<: *bench_light
+      - default_entity_id: light.govee_floor_lamp
+        unique_id: bench_govee_floor_lamp
+        name: Govee floor lamp
+        <<: *bench_light
+      - default_entity_id: light.dining_pendant
+        unique_id: bench_dining_pendant
+        name: Dining pendant
+        <<: *bench_light
+      - default_entity_id: light.corridor_ceiling
+        unique_id: bench_corridor_ceiling
+        name: Corridor ceiling
+        <<: *bench_light
+      - default_entity_id: light.entrance_ceiling
+        unique_id: bench_entrance_ceiling
+        name: Entrance ceiling
+        <<: *bench_light
+      - default_entity_id: light.master_bedside_left
+        unique_id: bench_master_bedside_left
+        name: Master bedside left
+        <<: *bench_light
+      - default_entity_id: light.master_bedside_right
+        unique_id: bench_master_bedside_right
+        name: Master bedside right
+        <<: *bench_light
+      - default_entity_id: light.office_ceiling
+        unique_id: bench_office_ceiling
+        name: Office ceiling
+        <<: *bench_light
+      - default_entity_id: light.guest_ceiling
+        unique_id: bench_guest_ceiling
+        name: Guest ceiling
+        <<: *bench_light
+
+  # --- Curtains --------------------------------------------------------------
+  - cover:
+      - default_entity_id: cover.living_curtain_left
+        unique_id: bench_living_curtain_left
+        name: Living curtain left
+        <<: &bench_curtain
+          device_class: curtain
+          optimistic: true
+          open_cover: []
+          close_cover: []
+          stop_cover: []
+          set_cover_position: []
+      - default_entity_id: cover.living_curtain_right
+        unique_id: bench_living_curtain_right
+        name: Living curtain right
+        <<: *bench_curtain
+
+  # --- Living-room AC (the real one is IR through the SwitchBot Hub 2) -------
+  - climate:
+      - default_entity_id: climate.living_ac
+        unique_id: bench_living_ac
+        name: Living AC
+        optimistic: true
+        hvac_modes: "{{ ['off', 'cool', 'heat'] }}"
+        current_temperature: "{{ states('input_number.bench_living_temperature') | float(24) }}"
+        min_temperature: 16
+        max_temperature: 30
+        target_temperature_step: 1
+        set_hvac_mode: []
+        set_temperature: []
+
+  # --- Plugs -----------------------------------------------------------------
+  - switch:
+      - default_entity_id: switch.laundry_washer
+        unique_id: bench_laundry_washer
+        name: Laundry washer
+        <<: &bench_plug
+          optimistic: true
+          turn_on: []
+          turn_off: []
+      - default_entity_id: switch.office_desk
+        unique_id: bench_office_desk
+        name: Office desk
+        <<: *bench_plug
+      - default_entity_id: switch.living_arc_plug
+        unique_id: bench_living_arc_plug
+        name: Living arc plug
+        <<: *bench_plug
+
+  # --- Doors and motion ------------------------------------------------------
+  - binary_sensor:
+      - default_entity_id: binary_sensor.front_door
+        unique_id: bench_front_door
+        name: Front door
+        device_class: door
+        state: "{{ is_state('input_boolean.bench_front_door', 'on') }}"
+      - default_entity_id: binary_sensor.balcony_door
+        unique_id: bench_balcony_door
+        name: Balcony door
+        device_class: door
+        state: "{{ is_state('input_boolean.bench_balcony_door', 'on') }}"
+      - default_entity_id: binary_sensor.corridor_motion
+        unique_id: bench_corridor_motion
+        name: Corridor motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.bench_corridor_motion', 'on') }}"
+      - default_entity_id: binary_sensor.entrance_motion
+        unique_id: bench_entrance_motion
+        name: Entrance motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.bench_entrance_motion', 'on') }}"
+      - default_entity_id: binary_sensor.office_motion
+        unique_id: bench_office_motion
+        name: Office motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.bench_office_motion', 'on') }}"
+
+  # --- Sensors ---------------------------------------------------------------
+  - sensor:
+      - default_entity_id: sensor.living_temperature
+        unique_id: bench_living_temperature
+        name: Living temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.bench_living_temperature') }}"
+      # Home Front Command alert state: ok / pre_alert / alert.
+      - default_entity_id: sensor.oref_alert
+        unique_id: bench_oref_alert
+        name: Oref alert
+        icon: mdi:alarm-light
+        state: "{{ states('input_select.bench_oref_alert') }}"
+
+  # --- Buttons ---------------------------------------------------------------
+  # Press one by firing the event `bench_button_press` with data
+  # {"button": "sofa" | "nightstand" | "entrance", "press": "single" | "double" | "hold"}
+  # (Developer tools > Events, or `make press BUTTON=sofa PRESS=double`).
+  - triggers:
+      - trigger: event
+        event_type: bench_button_press
+        event_data:
+          button: sofa
+    event:
+      - default_entity_id: event.sofa_button
+        unique_id: bench_sofa_button
+        name: Sofa button
+        device_class: button
+        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_type: "{{ trigger.event.data.press }}"
+  - triggers:
+      - trigger: event
+        event_type: bench_button_press
+        event_data:
+          button: nightstand
+    event:
+      - default_entity_id: event.nightstand_button
+        unique_id: bench_nightstand_button
+        name: Nightstand button
+        device_class: button
+        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_type: "{{ trigger.event.data.press }}"
+  - triggers:
+      - trigger: event
+        event_type: bench_button_press
+        event_data:
+          button: entrance
+    event:
+      - default_entity_id: event.entrance_button
+        unique_id: bench_entrance_button
+        name: Entrance button
+        device_class: button
+        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_type: "{{ trigger.event.data.press }}"
+
+  # --- Vacuum ----------------------------------------------------------------
+  # Commands move input_select.bench_vacuum_state. After "return to base" the
+  # automation at the bottom docks it a few seconds later, like the real robot
+  # (only faster).
+  - vacuum:
+      - default_entity_id: vacuum.roborock
+        unique_id: bench_roborock
+        name: Roborock
+        state: "{{ states('input_select.bench_vacuum_state') }}"
+        start:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.bench_vacuum_state
+            data:
+              option: cleaning
+        pause:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.bench_vacuum_state
+            data:
+              option: paused
+        stop:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.bench_vacuum_state
+            data:
+              option: idle
+        return_to_base:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.bench_vacuum_state
+            data:
+              option: returning
+        locate: []
+
+  # --- Presence --------------------------------------------------------------
+  - device_tracker:
+      - default_entity_id: device_tracker.bench_nadav_phone
+        unique_id: bench_nadav_phone
+        name: Bench Nadav phone
+        in_zones: "{{ ['zone.home'] if is_state('input_boolean.bench_nadav_home', 'on') else [] }}"
+
+person:
+  - id: nadav
+    name: Nadav
+    device_trackers:
+      - device_tracker.bench_nadav_phone
+
+automation:
+  - id: bench_vacuum_docks
+    alias: "Bench: vacuum docks after returning"
+    triggers:
+      - trigger: state
+        entity_id: input_select.bench_vacuum_state
+        to: returning
+        for: "00:00:03"
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.bench_vacuum_state
+        data:
+          option: docked
+
+# --- Bench controls: flip these to simulate the real world --------------------
+input_boolean:
+  bench_front_door:
+    name: "Bench: front door open"
+    icon: mdi:door-open
+  bench_balcony_door:
+    name: "Bench: balcony door open"
+    icon: mdi:door-open
+  bench_corridor_motion:
+    name: "Bench: corridor motion"
+    icon: mdi:motion-sensor
+  bench_entrance_motion:
+    name: "Bench: entrance motion"
+    icon: mdi:motion-sensor
+  bench_office_motion:
+    name: "Bench: office motion"
+    icon: mdi:motion-sensor
+  bench_nadav_home:
+    name: "Bench: Nadav is home"
+    icon: mdi:home-account
+    initial: true
+
+input_number:
+  bench_living_temperature:
+    name: "Bench: living temperature"
+    min: 10
+    max: 40
+    step: 0.5
+    initial: 24
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer
+
+input_select:
+  bench_oref_alert:
+    name: "Bench: Home Front alert"
+    options: [ok, pre_alert, alert]
+    initial: ok
+    icon: mdi:alarm-light
+  bench_vacuum_state:
+    name: "Bench: vacuum state"
+    options: [docked, cleaning, paused, returning, idle, error]
+    initial: docked
+    icon: mdi:robot-vacuum

@@ -1,0 +1,19 @@
+# Test bench wrapper around ha-config/.
+#
+# Same as ha-config/configuration.yaml, plus the settings that the real hub
+# gets from its UI (location, time zone). docker-compose.yaml mounts:
+#   ha-config/packages  -> /config/packages/home   (the real logic)
+#   bench/packages      -> /config/packages/bench  (fake devices)
+default_config:
+
+homeassistant:
+  name: Bench
+  # Tel Aviv city centre, not the apartment. Good enough for sunrise/sunset.
+  latitude: 32.08
+  longitude: 34.78
+  elevation: 20
+  unit_system: metric
+  time_zone: Asia/Jerusalem
+  country: IL
+  currency: ILS
+  packages: !include_dir_named packages

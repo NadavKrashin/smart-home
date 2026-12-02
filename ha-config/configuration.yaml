@@ -1,0 +1,8 @@
+# Home Assistant configuration for the hub (Mac mini, HAOS VM).
+#
+# Keep this file tiny. All logic lives in packages/, one file per concern.
+# Device pairing and the home's location are set in the Home Assistant UI.
+default_config:
+
+homeassistant:
+  packages: !include_dir_named packages

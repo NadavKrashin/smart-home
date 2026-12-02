@@ -1,0 +1,13 @@
+# Secrets: never commit (see CLAUDE.md)
+.env
+secrets.yaml
+
+# Test bench runtime state (HA database, .storage, logs)
+bench/.run/
+
+# App build
+node_modules/
+dist/
+
+.DS_Store
+__pycache__/

@@ -1,0 +1,18 @@
+# Helpers: the switches and settings that scenes and automations read.
+# The app shows these on the Routines screen (plan.md section 5).
+
+input_boolean:
+  guest_mode:
+    name: Guest mode
+    icon: mdi:account-multiple
+
+  holiday_mode:
+    name: Holiday mode
+    icon: mdi:beach
+
+input_datetime:
+  wake_time:
+    name: Wake time
+    has_date: false
+    has_time: true
+    icon: mdi:alarm

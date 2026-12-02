@@ -1,0 +1,16 @@
+extends: default
+
+ignore: |
+  bench/.run/
+  node_modules/
+
+rules:
+  document-start: disable
+  line-length:
+    max: 120
+  # Home Assistant uses on/off as plain values, and GitHub Actions uses `on:` as a key.
+  truthy:
+    allowed-values: ["true", "false", "on", "off"]
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
