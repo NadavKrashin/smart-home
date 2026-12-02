@@ -1,0 +1,247 @@
+# Smart home plan: NEXT TLV C2
+
+Source of truth for this repo. It is a copy of the "Smart home plan" doc
+(https://claude.ai/artifact/EhMyaCZMwyKSkS4XMH3a51). When the plan changes
+there, copy the new version here. Shopping prices live in the shopping sheet
+and are left out of this copy.
+
+## 1. Goal
+
+One hub runs the whole apartment: Home Assistant on the owner's Mac mini.
+Lights, curtains, plugs, sensors and a robot vacuum connect to it. A custom
+control app (this repo) sits on top, and Siri reaches the same devices through
+Apple Home. Nothing needs rewiring: every device is a bulb, a plug, a clip-on
+motor or a stick-on battery sensor.
+
+- Household: one person; his girlfriend stays sometimes (hence Guest mode).
+- Phone: iPhone + Siri.
+- Priorities: day 1 = lighting, scenes, chores. Day 2 = climate, hot water, security.
+- Style constraint that affects the app and scenes: warm white light only, no
+  coloured light effects. The UI should feel calm: matte, dark, minimal.
+
+## 2. Architecture
+
+```
+ Apple Home + Siri          Control app (this repo)        Remote access
+ iPhone, HomePod mini       iPhone PWA + wall tablet       Tailscale
+        |  HomeKit Bridge          |  WebSocket API              |  VPN
+        +--------------------------+-----------------------------+
+                                   |
+        Mac mini: Home Assistant OS in a virtual machine (24/7)
+        scenes, automations, presence, notifications
+        config as code from this repo
+                                   |
+   +-----------------+-------------+-------------+------------------+
+   Wi-Fi (local)     Zigbee (local)   SwitchBot Hub 2       Cloud-linked
+   WiZ bulbs         SLZB-06 on       (Matter over Wi-Fi)   Roborock vacuum
+   Switcher plugs    Ethernet         curtain motors x2     Home Front alerts
+   Govee floor lamp  motion x3        living-room AC (IR)   iPhone presence
+   + TV backlight    door x2          temp + humidity
+                     buttons x3
+                     leak x2 (day 2)
+```
+
+Lights, plugs, sensors, buttons, curtains and the AC are controlled locally and
+keep working when the internet is down. Only the vacuum and the alert feed need
+the internet.
+
+### Hub
+
+- Home Assistant OS in a VM on the Mac mini, per the official macOS guide
+  (https://www.home-assistant.io/installation/macos/): VirtualBox, bridged
+  network adapter, at least 2 GB RAM and 2 CPUs, UEFI on. Apple silicon uses
+  the `generic-aarch64` image, Intel the `ova` image. UTM is the fallback.
+- OPEN: is the Mac mini Apple silicon or Intel? Ask the owner.
+- Add-ons: SSH (used by `make deploy`), HACS, Tailscale.
+
+### Integrations
+
+| Devices | Integration | Notes |
+| --- | --- | --- |
+| WiZ / Philips Smart LED bulbs | `wiz` (core) | Local. "Allow local communication" must be on in the WiZ app |
+| Switcher Smart Plug, Breeze AC controller, Touch boiler switch | `switcher_kis` (core) | Local push. Plugs report power |
+| Govee floor lamp, Govee TV backlight T2 | `govee_light_local` (core) | Needs LAN control enabled per device in the Govee app; not every model supports it |
+| Zigbee sensors and buttons | ZHA via SMLIGHT SLZB-06 over Ethernet (network coordinator, no USB passthrough into the VM) | Zigbee2MQTT also possible |
+| SwitchBot Curtain 3 x2, living-room AC via IR | Matter (SwitchBot Hub 2 as Matter bridge) | Hub 2 bridges up to 8 Matter devices. IR AC over Matter: on/off, cool, warm, set temperature. Curtains over Matter: open/close |
+| Roborock Qrevo Edge 5V1 | `roborock` (core) | Local commands, but needs Roborock's cloud; blocks local control when offline. Maps and routines come from the cloud |
+| Home Front Command alerts | `oref_alert` (HACS, github.com/amitfin/oref_alert) | `sensor.oref_alert` state: ok / pre_alert / alert, for the home location |
+| Adaptive lighting | Adaptive Lighting (HACS) | |
+| Siri / Apple Home | `homekit` (HomeKit Bridge, core) | Expose chosen scenes and devices only |
+| Presence, push notifications | Home Assistant Companion app on iPhone | |
+
+## 3. Devices (day 1)
+
+| Device | Qty | Where |
+| --- | --- | --- |
+| Philips Smart LED A60 E27 (WiZ), tunable white 2200–6500K | 7 | Living, dining, bedrooms (E14 for mushroom lamps if needed) |
+| SwitchBot Curtain 3 (rod) | 2 | Living room |
+| SwitchBot Hub 2 | 1 | Living room, in sight of the AC |
+| Govee TV backlight T2 | 1 | Living room |
+| Govee floor lamp (owned) | 1 | Living room |
+| Roborock Qrevo Edge 5V1 | 1 | |
+| Switcher Smart Plug | 3 | Washing machine, living arc lamp, office desk |
+| SMLIGHT SLZB-06 Zigbee coordinator | 1 | Next to the router, Ethernet |
+| Zigbee motion sensor | 3 | Corridor, entrance, office |
+| Zigbee door/window sensor | 2 | Front door, balcony door |
+| Zigbee button | 3 | Nightstand, entrance, sofa side table |
+| NFC stickers | set | Nightstand (Good night) |
+| HomePod mini (optional) | 1 | Living room; Apple Home hub + announcements |
+| Redmi Pad SE 8.7" tablet (optional) | 1 | Entrance; runs the app in kiosk mode |
+
+Standalone motion LED strips (under bed, bathrooms) are not connected to the hub.
+
+### Day 2 (not bought yet)
+
+- Switcher Breeze x2: master and office split ACs.
+- Boiler: SwitchBot Bot pressing the existing switch (on/off only), or Switcher
+  Touch V3 replacing the switch (needs an electrician).
+- Zigbee leak sensors x2: under the kitchen sink, behind the washer.
+- Indoor camera with RTSP/ONVIF (e.g. Tapo C200): entrance, records only in Away.
+- Possibly a third Breeze if the mamad has its own AC.
+
+## 4. Behaviour
+
+### Scenes
+
+Each scene runs from the app, Siri, a button or an iPhone automation. Lights
+stay warm white.
+
+| Scene | Trigger | Effect |
+| --- | --- | --- |
+| Morning | Wake time (helper set in the app) or "Hey Siri, good morning" | Bedroom bulbs fade up over 15 min before wake time, curtains open, living room to soft daylight |
+| Evening | Sunset | Lamps on at 2700K, TV backlight warm, curtains close 30 min after sunset |
+| Dinner | App, or sofa button double press | Dining pendant 40%, living lamps 30%, TV light off |
+| Movie | "Hey Siri, movie time", or sofa button single press | Curtains close, all off except TV backlight and arc lamp at 10% |
+| Focus | Office motion during work hours, or the app | Office light 4000K full, desk plug on |
+| Good night | Nightstand button, NFC tag, or iPhone Sleep focus | All off, bedside lamp 10% for 2 min then off. If balcony door open or AC on: one notification |
+| Away | Last person leaves, or entrance button | All lights and AC off, vacuum starts if it hasn't run today, notify if a door is open |
+| Welcome | Front door opens after sunset when nobody was home | Entrance and hallway on, then Evening |
+| Guest mode | Toggle in the app | While on, Away does nothing and the vacuum waits |
+
+### Automations, room by room
+
+- Living room: Adaptive Lighting through the day. Sofa button: 1 press Movie,
+  2 presses Dinner, hold all off. AC: if someone is home and the room passes
+  27°C, cool to 24°C; off when everyone leaves.
+- Hallway and entrance: at night, corridor motion brings path lights to 10%.
+  Entrance button: press Away, hold all off.
+- Master bedroom: nightstand button: press Good night, 2 presses reading light,
+  hold all off. Curtains open at wake time on weekdays; stay closed on weekends.
+- Office: motion turns the light on during work hours; 15 min without motion
+  turns the light and desk plug off.
+- Guest room (mamad / shelter): on `sensor.oref_alert` = alert: mamad and
+  corridor lights full, TV pauses (only if the TV has an integration), HomePod
+  announcement. pre_alert: push notification.
+- Laundry: washer plug power drops after a run → "Laundry's done" push + HomePod.
+- Balcony: balcony door open 5 min while AC on → AC pauses. Olive-tree watering
+  reminder every few days, skipped after rain (weather forecast).
+- Vacuum: runs when away; single-room cleaning from the app; notify when bin or
+  water tank needs attention.
+
+### Extras
+
+- Leaving check: one view of what's still on or open, with a fix-all button.
+- Holiday mode: lamps turn on/off in the evening at varied times.
+- Siri phrases: good morning, movie time, dinner, good night, I'm leaving,
+  start the vacuum, is the balcony door open?
+- Energy: monthly usage per plug.
+
+## 5. The control app: build brief
+
+Home Assistant does the device work; the app is a calm, fast front end shaped
+around this apartment rather than a generic dashboard.
+
+### What gets built
+
+One git repo, `home`, with two parts:
+
+1. `ha-config/`: Home Assistant configuration as code. YAML packages for
+   helpers (guest mode, holiday mode, wake time, house mode), scenes, scripts,
+   automations, Adaptive Lighting and the HomeKit Bridge filter. Device pairing
+   stays in the Home Assistant UI; everything that is logic lives in git.
+2. `app/`: the control app. A single-page PWA in TypeScript (Vite + Preact),
+   no backend of its own. Served by Home Assistant from `/config/www/home/`,
+   so it lives at `http://<hub>:8123/local/home/` on the same origin, and talks
+   to the WebSocket API through `home-assistant-js-websocket`. Login uses
+   Home Assistant's own OAuth flow; the wall tablet gets its own non-admin user.
+
+### Screens
+
+- Home: the floor plan as SVG from the coordinates below. Rooms glow when their
+  lights are on; doors, AC, vacuum and alerts show as small status marks. Scene
+  buttons on top.
+- Room sheet: lights (on, brightness, warmth), curtains, AC (mode, temperature),
+  sensors (temperature, last motion), plugs (on, watts).
+- Scenes: large buttons for the nine scenes.
+- Routines: every automation as a toggle with a one-line description, plus the
+  wake-time picker and the guest and holiday switches.
+- Vacuum: start, pause, dock, clean one room.
+- Leaving check: what is still on or open, one button to fix it all.
+- Setup: every entity the config expects, greyed out until it exists in Home
+  Assistant, so the app doubles as the install checklist.
+
+### Naming convention
+
+Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
+
+- Lights: `light.living_arc_lamp`, `light.living_mushroom_lamp`,
+  `light.living_tv_backlight`, `light.govee_floor_lamp`, `light.dining_pendant`,
+  `light.corridor_ceiling`, `light.entrance_ceiling`,
+  `light.master_bedside_left`, `light.master_bedside_right`,
+  `light.office_ceiling`, `light.guest_ceiling`
+- Covers and climate: `cover.living_curtain_left`, `cover.living_curtain_right`,
+  `climate.living_ac`
+- Plugs: `switch.laundry_washer`, `switch.office_desk`, `switch.living_arc_plug`
+- Sensors: `binary_sensor.front_door`, `binary_sensor.balcony_door`,
+  `binary_sensor.corridor_motion`, `binary_sensor.entrance_motion`,
+  `binary_sensor.office_motion`, `sensor.living_temperature`, `sensor.oref_alert`
+- Buttons: `event.sofa_button`, `event.nightstand_button`, `event.entrance_button`
+- Other: `vacuum.roborock`, `person.nadav`
+
+### Floor plan coordinates
+
+In cm, origin at the kitchen's inner north-west corner, x to the east, y to the
+south. Rectangles are [x0,x1]×[y0,y1].
+
+| Room | Rectangle(s) |
+| --- | --- |
+| living + kitchen | [0,605]×[0,386] |
+| hall | [-104,605]×[386,496] |
+| dining | [302,605]×[496,646] |
+| entrance | [318,483]×[646,791] |
+| corridor | [-104,-9]×[114,386] |
+| master | [-450,-175]×[-228,-35] and [-450,-9]×[-35,114] |
+| office | [-450,-112]×[346,618] |
+| guest / mamad | [-72,298]×[516,787] |
+| main bath | [-380,-112]×[134,335] |
+| en-suite | [-175,46]×[-228,-45] |
+| guest WC | [490,605]×[656,835] |
+| balcony | [71,617]×[-256,-31] |
+
+### Milestones
+
+1. Repo and test bench: a Home Assistant container on the laptop with template
+   and demo entities named exactly as above, so the app and the automations are
+   built and tested before any device arrives. CI runs yamllint and Home
+   Assistant's config check on every push.
+2. Read-only dashboard: connect, log in, floor plan with live states.
+3. Control: lights, curtains, AC and scenes from the app.
+4. Routines as code: all section 4 automations as YAML packages, each with a
+   toggle in the app.
+5. Deploy and tablet: `make deploy` checks the config on the hub, copies
+   `ha-config/` and the built app over the SSH add-on, then reloads. Tablet in
+   kiosk mode; app installed to the iPhone home screen.
+6. Polish: vacuum rooms, leaving check, energy view.
+
+## 6. Risks that affect the code
+
+- Mac mini restarts (macOS updates): the app must reconnect cleanly and show a
+  clear "hub offline" state.
+- Internet down: vacuum and oref_alert unavailable; the app shows them as
+  unavailable, not broken.
+- A smart bulb's wall switch turned off: the light goes `unavailable`; show it
+  as such in room sheets and the leaving check.
+- Community integrations (oref_alert, Adaptive Lighting) can break after
+  updates: pin versions; the app shows the alert integration's status.
+- TV pause in the alert routine only if the TV has an integration; make that
+  step optional.
