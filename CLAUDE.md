@@ -18,13 +18,20 @@ Section 5 is the build brief and its milestones.
 
 ## Layout
 
-- `ha-config/`: Home Assistant YAML. Use `packages/` (one file per concern:
-  helpers, scenes, lighting, presence, alerts, vacuum, homekit). Logic lives
-  here; device pairing stays in the HA UI.
-- `app/`: the PWA (TypeScript, Vite, Preact, `home-assistant-js-websocket`).
-  Deployed to `/config/www/home/` and served at `/local/home/`.
 - `docs/plan.md`: the plan. Don't edit it to fit the code; if the code needs
   the plan to change, say so and suggest the change.
+- `docs/development.md`: how the parts stay in step, the conventions, and
+  recipes for adding a device, scene, routine or time. **Follow it before
+  adding or changing any of those.**
+- `docs/hub-setup.md`: the owner's manual steps for installing the hub.
+- `ha-config/`: Home Assistant YAML, deployed to the hub. Logic lives in
+  `packages/`, one file per concern: helpers, groups, scenes, lighting, buttons,
+  presence, climate, alerts, laundry, balcony, vacuum (`homekit` is not built
+  yet). Device pairing stays in the HA UI.
+- `bench/`: the local test bench: Home Assistant in Docker with fake devices,
+  and the smoke test (`benchctl.py`, `smoke.py`, `checks.py`). Never deployed.
+- `app/`: the PWA (TypeScript, Vite, Preact, `home-assistant-js-websocket`).
+  Deployed to `/config/www/home/` and served at `/local/home/index.html`.
 
 ## Rules
 
@@ -45,91 +52,62 @@ Section 5 is the build brief and its milestones.
   Assistant's config entry, never in the app, the repo or CI. Buttons, scenes
   and automations must never depend on the conversation agent. Never expose
   `sensor.oref_alert` or anything safety-related to Assist.
+- One home for each fact (the table in `docs/development.md`): sets of devices
+  in `groups.yaml`, messages through `script.notify_nadav`, app texts in
+  `app/src/home.ts`, display logic in `app/src/model.ts`, and
+  `call()` in `app/src/hass.ts` as the only way the app changes anything.
+- Every scene and routine has a check in `bench/checks.py`; `make smoke` fails
+  without one. `make test` must pass before a commit.
 
 ## Status
 
 Milestones 1 (test bench), 2 (read-only dashboard), 3 (control: lights,
 curtains, AC, plugs and scenes from the app) and 4 (routines as code, with the
-Routines screen) are done. Next: 5 (deploy and iPad). Adaptive Lighting (HACS)
-is not built yet: see the open questions. "Talk to your home" is milestone 6, built after deploy; don't fold it
-into earlier milestones.
+Routines screen) are done. Next: 5 (deploy and iPad); the hub is not installed
+yet (`docs/hub-setup.md`). "Talk to your home" is milestone 6, built after
+deploy; don't fold it into earlier milestones. What waits for hardware is
+listed at the end of `docs/development.md`.
 
 ## Open questions (ask when relevant)
 
 - Exact Govee floor lamp model, and whether it and the T2 offer LAN control.
 - Does the mamad have its own AC unit?
 - TV model (for the "pause TV" step in the alert routine).
-- Adaptive Lighting (living room, plan.md section 4) is a HACS integration. The
-  bench and CI need its code at a pinned version; this session can only reach
-  this repository on GitHub. Ask which version to pin and how to fetch it.
-- The real buttons' `event_type` names (the routines expect single / double /
-  hold), the NFC tag id and the iPhone Sleep focus trigger for Good night.
+- Adaptive Lighting and `oref_alert` are HACS integrations: which versions to
+  pin, and whether to keep their code in the repo or fetch it in CI. The bench
+  and CI need Adaptive Lighting's code before it can be built.
+- Buttons: ZHA (the plan) or Zigbee2MQTT? The routines expect `event.*_button`
+  entities with `single` / `double` / `hold`; check what the real buttons
+  report. Also the NFC tag id and the iPhone Sleep focus trigger for Good night.
 - The iPhone's notify action name (exists once the Companion app is installed);
   `script.notify_nadav` needs it to reach the phone.
+- Which iPad and iPadOS version? The app needs iPadOS 16.2 or later.
+- Which room is the washing machine in, and where exactly are the doors? (The
+  floor plan's door marks are guesses.)
 
 ## Commands
 
-All of these run against the local test bench, never the real hub.
+All of these run against the local test bench, never the real hub. `make help`
+lists them.
 
-- `make bench`: start the bench at http://localhost:8123 (login `bench` / `bench`).
-- `make reload`: restart the bench after changing YAML.
-- `make test`: everything CI runs (`make lint`, `make check`, `make app-test`,
-  `make smoke`, `make e2e`).
-- `make lint`: yamllint.
+- `make bench` / `make reload`: start the bench at http://localhost:8123
+  (login `bench` / `bench`) / restart it after changing YAML.
+- `make test`: everything CI runs (`lint`, `check`, `app-lint`, `app-test`,
+  `smoke`, `e2e`).
+- `make lint`: yamllint, ruff and shellcheck. `make app-lint`: Biome and tsc.
 - `make check`: Home Assistant config check, for `ha-config/` alone and for the bench.
-- `make smoke`: restart the bench, then check that every entity id in plan.md's
-  naming convention exists, that the fake devices respond and that every scene
-  and routine does what the plan says.
+- `make smoke`: restart the bench, then check every planned entity, scene and
+  routine. `make smoke K=corridor` runs matching checks; `make smoke-quick`
+  skips the restart.
 - `make press BUTTON=sofa PRESS=double`: simulate a button press.
 - `make dev`: app dev server (hot reload) on http://localhost:5173, using the bench.
-- `make app-build` / `make app-test`: build the app into `app/dist` / run its unit tests.
+- `make app-build` / `make app-test`: build the app into `app/dist` / unit tests.
 - `make e2e`: Playwright browser tests against the built app as the bench serves it
   (http://localhost:8123/local/home/index.html).
-- `make bench-down` / `make bench-reset`: stop the bench / stop it and wipe its state.
+- `make bench-down` / `make bench-reset` / `make bench-logs`: stop the bench /
+  stop it and wipe its state / follow its log.
 
-Not created yet: `make deploy` (milestone 5).
-
-App notes:
-
-- `app/src/home.ts` is the apartment model (rooms, rectangles, devices).
-  `home.test.ts` fails if it differs from plan.md's naming convention (devices
-  and scenes) or coordinate table, so change the plan first.
-- `app/src/model.ts` holds all state-to-text/colour logic as pure functions;
-  put new display logic there and unit test it.
-- `app/src/hass.ts` `call(action, entityId, data)` is the only way the app
-  changes anything. The UI is not optimistic: it shows what Home Assistant
-  reports back. Controls are disabled while offline or unavailable.
-- Scenes are scripts, `script.scene_<name>`, in `ha-config/packages/scenes.yaml`;
-  the app starts them with `script.turn_on` and holds no scene logic. Levels the
-  plan does not give are marked `chosen` there. `make smoke` runs every scene
-  on the bench and checks the result.
-- The arc lamp is a WiZ bulb (`light.living_arc_lamp`), with no plug. On the
-  bench, `input_boolean.bench_arc_lamp_unreachable` makes it unavailable, like a
-  bulb switched off at the wall.
-- Routines are automations in `ha-config/packages/` (lighting, buttons,
-  presence, climate, alerts, laundry, balcony, vacuum). Entity ids come from the
-  alias, so keep aliases. Each is listed in plan.md's naming convention and in
-  `routineGroups` in `home.ts` (the Routines screen); `home.test.ts` keeps them
-  equal. Time windows and "someone home" are binary sensors in `helpers.yaml`.
-- Every clock time a routine uses is an `input_datetime` helper in
-  `helpers.yaml`, changed on the Routines screen (`times` in `home.ts`, listed
-  in plan.md; `home.test.ts` keeps them equal). `automation.home_default_times`
-  sets the defaults once, on first start; after that the owner's choices stay.
-  To change a default, edit it there and in `DEFAULT_TIMES` in `benchctl.py`.
-- `make smoke` drives every routine. It can't fake time: it starts time-based
-  routines with `automation.trigger` and overwrites the time-window sensors for
-  the moment of the test (`force` / `unforce` in `benchctl.py`).
-- Messages go through `script.notify_nadav` (helpers.yaml), never a notify
-  action directly.
-- Home Assistant does not serve a directory index: the app's URL is
-  `/local/home/index.html`, not `/local/home/`.
-- Home Assistant serves `/local/` files with a 31-day cache. `make deploy`
-  (milestone 5) must make sure a cached `index.html` cannot point at deleted
-  hashed assets.
-- Door positions on the plan (`doorMarks` in `home.ts`) are guesses; plan.md has
-  no door coordinates. The washing machine's room is also not in the plan.
-
-Bench notes: fake devices live in `bench/packages/bench_devices.yaml` and are
-never deployed. Helpers named `*.bench_*` simulate sensors, doors, motion,
-alerts, presence and the vacuum. The Home Assistant version is pinned in
-`bench/docker-compose.yaml`.
+Not created yet: `make deploy` (milestone 5). It must make sure a cached
+`index.html` cannot point at deleted hashed assets (Home Assistant serves
+`/local/` with a 31-day cache), and must never overwrite the hub's
+`automations.yaml`, `scripts.yaml`, `scenes.yaml`, `.storage` or `secrets.yaml`.

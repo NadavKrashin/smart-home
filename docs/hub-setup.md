@@ -48,13 +48,15 @@ official guide, https://www.home-assistant.io/installation/macos/ (read
 10. On the Mac, open http://homeassistant.local:8123 (if that doesn't load,
     try http://homeassistant:8123). The page shows a progress screen while
     Home Assistant prepares itself.
-11. Onboarding: create your account (this is the admin user; use a strong
-    password). Set the home location to the apartment (sunset routines need
+11. Onboarding: create your account with the name **Nadav** (the routines
+    follow `person.nadav`, which Home Assistant names after it). This is the
+    admin user; use a strong password. Set the home location to the apartment (sunset routines need
     it), time zone **Asia/Jerusalem**, metric units. Skip any devices it
     finds for now; they get paired later, in plan order.
 12. Settings > System > Network: note the IPv4 address. In the router's admin
     page, reserve that address for this device (often called **DHCP
-    reservation** or **static lease**) so it never changes.
+    reservation** or **static lease**) so it never changes. `make deploy` will
+    read it from a git-ignored `.env` file, never from the repo.
 
 ## D. Start the VM with the Mac
 

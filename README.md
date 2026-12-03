@@ -9,7 +9,9 @@ custom control app. The plan, and the source of truth, is
 | `ha-config/` | Home Assistant YAML that gets deployed to the hub. Logic lives in `packages/`. |
 | `bench/` | Local test bench: Home Assistant in Docker with fake devices. |
 | `app/` | The control app: a PWA (TypeScript, Vite, Preact) served by Home Assistant itself. |
-| `docs/plan.md` | The plan. |
+| `docs/plan.md` | The plan: devices, behaviour, entity names, floor plan. |
+| `docs/development.md` | How the parts fit, conventions, and recipes for adding a device, scene, routine or time. |
+| `docs/hub-setup.md` | One-time manual steps to install Home Assistant on the Mac mini. |
 
 ## Test bench
 
@@ -18,7 +20,8 @@ device in the plan, with the exact entity ids from plan.md's naming convention,
 so the app and the automations can be built and tested before hardware arrives.
 It never talks to the real hub.
 
-Needs Docker, Python 3, Node 22 and `make`. `make lint` also needs `yamllint`.
+Needs Docker, Python 3, Node 22 and `make`. `make lint` also needs `yamllint`,
+`ruff` and `shellcheck` (CI pins the versions in `.github/workflows/ci.yaml`).
 
 ```sh
 make bench        # start it: http://localhost:8123, login bench / bench
@@ -44,8 +47,9 @@ Home Assistant. The Home Assistant version is pinned in that compose file.
 
 `make smoke` reads the expected entity ids straight out of the naming
 convention in `docs/plan.md`, so a name added to the plan fails the test until
-the bench has it. It then runs every scene and every routine and checks what
-they did.
+the bench has it. It then runs one check per scene and routine
+(`bench/checks.py`) and fails if one of them has no check. Waiting times and
+sunset itself cannot be tested; see `docs/development.md`.
 
 ## The app
 
@@ -64,6 +68,7 @@ routines.
 ```sh
 make dev          # dev server with hot reload on http://localhost:5173, using the bench
 make app-build    # build into app/dist
+make app-lint     # Biome and the TypeScript compiler
 make app-test     # unit tests
 make e2e          # browser tests against the bench
 ```
@@ -75,7 +80,8 @@ How it works:
 
 - No backend. The app logs in with Home Assistant's own login page (OAuth),
   reads live states over Home Assistant's WebSocket API and sends actions back
-  the same way. It shows what Home Assistant reports, never a guess.
+  the same way. It shows what Home Assistant reports, never a guess (a slider
+  or time picker shows your value only while you are changing it).
 - A scene is a script on the hub (`ha-config/packages/scenes.yaml`). The app,
   Siri and the routines all start the same script, so a scene behaves the same
   wherever it is started. `make smoke` runs each one on the bench.
@@ -83,10 +89,11 @@ How it works:
   test compares it with the naming convention and the coordinate table in
   `docs/plan.md`, so the two cannot drift apart.
 - If the hub goes away the app says "Hub offline", keeps the last known state
-  on screen, and reconnects by itself.
+  on screen, and reconnects by itself. It checks the connection every 30
+  seconds, so a hub that vanished without saying goodbye is noticed too.
 
 ## CI
 
-Every push runs yamllint, Home Assistant's config check (the hub config on its
-own, then the bench config), the app's unit tests, the bench smoke test, and
-the browser tests.
+Every push runs the linters, Home Assistant's config check (the hub config on
+its own, then the bench config), the app's lint, type-check and unit tests, the
+bench smoke test, and the browser tests. `make test` runs the same locally.

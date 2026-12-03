@@ -1,9 +1,10 @@
 # Smart home plan: NEXT TLV C2
 
-Source of truth for this repo. It is a copy of the "Smart home plan" doc
-(https://claude.ai/artifact/EhMyaCZMwyKSkS4XMH3a51). When the plan changes
-there, copy the new version here. Shopping prices live in the shopping sheet
-and are left out of this copy.
+Source of truth for this repo. It is kept in step with the "Smart home plan"
+doc (https://claude.ai/artifact/EhMyaCZMwyKSkS4XMH3a51): a change made in one
+is copied to the other. Shopping prices live in the shopping sheet and are left
+out here. The entity lists under "Entities the config defines" (section 5) are
+build detail that only this file carries.
 
 ## 1. Goal
 
@@ -120,54 +121,61 @@ stay warm white.
 
 | Scene | Trigger | Effect |
 | --- | --- | --- |
-| Morning | Wake time (helper set in the app) or "Hey Siri, good morning" | Bedroom bulbs fade up over 15 min before wake time, curtains open, living room to soft daylight |
-| Evening | Sunset | Lamps on at 2700K, TV backlight warm, curtains close 30 min after sunset |
+| Morning | Wake time (set in the app) or "Hey Siri, good morning" | Bedroom bulbs fade up over 15 min before wake time, living-room curtains open (the bedroom curtain too on workdays), living room to soft daylight |
+| Evening | Sunset, when someone is home | Lamps on at 2700K, TV backlight warm, all curtains close 30 min after sunset |
 | Dinner | App, or sofa button double press | Dining pendant 40%, living lamps 30%, TV light off |
 | Movie | "Hey Siri, movie time", or sofa button single press | Curtains close, all off except TV backlight and arc lamp at 10% |
 | Focus | Office motion during work hours, or the app | Office light 4000K full, desk plug on |
-| Good night | Nightstand button, NFC tag, or iPhone Sleep focus | All off, bedside lamp 10% for 2 min then off. If balcony door open or AC on: one notification |
-| Away | Last person leaves, or entrance button | All lights and AC off, vacuum starts if it hasn't run today, notify if a door is open |
-| Welcome | Front door opens after sunset when nobody was home | Entrance and hallway on, then Evening |
+| Good night | Nightstand button, NFC tag, or iPhone Sleep focus | All off, bedroom curtain closes, both bedside lamps 10% for 2 min then off. If balcony door open or AC on: one notification |
+| Away | The phone has been away from home for 3 minutes, or entrance button | All lights and AC off, vacuum starts if it hasn't run today, notify if a door is open |
+| Welcome | Front door opens after sunset when nobody was home | Entrance and corridor lights on, then Evening |
 | Guest mode | Toggle in the app | While on, Away does nothing and the vacuum waits |
 
 ### Automations, room by room
 
 - Living room: Adaptive Lighting through the day. Sofa button: 1 press Movie,
-  2 presses Dinner, hold all off. AC: if someone is home and the room passes
-  27°C, cool to 24°C; off when everyone leaves.
-- Hallway and entrance: at night, corridor motion brings path lights to 10%.
-  Entrance button: press Away, hold all off.
-- Master bedroom: nightstand button: press Good night, 2 presses reading light,
-  hold all off. Curtains open at wake time on weekdays; stay closed on weekends.
-- Office: motion turns the light on during work hours; 15 min without motion
-  turns the light and desk plug off.
+  2 presses Dinner, hold all lights off. AC: if someone is home, the balcony
+  door is closed and the room passes 27°C, cool to 24°C; off when everyone
+  leaves (Away).
+- Corridor and entrance: at night (from "Night starts" until sunrise), corridor
+  motion brings the corridor light to 10%; it goes off two minutes after the
+  motion stops. Entrance button: press Away, hold all lights off.
+- Master bedroom: nightstand button: press Good night, 2 presses reading light
+  (both bedside lamps, 40%), hold all lights off. The curtain opens at wake
+  time on workdays and stays closed on weekends; it closes at dusk with the
+  living-room curtains, and with Good night.
+- Office: when someone is home, motion during work hours (workdays, "Work
+  starts" to "Work ends") starts Focus; 15 min without motion turns the light
+  and desk plug off.
 - Guest room (mamad / shelter): on `sensor.oref_alert` = alert: mamad and
   corridor lights full, TV pauses (only if the TV has an integration), HomePod
   announcement. pre_alert: push notification.
 - Kitchen and laundry: washer plug power drops after a run → "Laundry's done" push + HomePod.
-- Balcony: balcony door open 5 min while AC on → AC pauses. Olive-tree watering
-  reminder every few days, skipped after rain (weather forecast).
+- Balcony: balcony door open 5 min while AC on → AC pauses until the door
+  closes. Olive-tree watering reminder every three days at the reminder time,
+  skipped if it is raining or rained in the last 24 hours.
 - Vacuum: runs when away; single-room cleaning from the app; notify when bin or
   water tank needs attention.
 
-### Defaults agreed with the owner (3 Dec 2026, not in the doc yet)
+### Details agreed with the owner (3 Dec 2026)
 
-- Weekdays and workdays: Sunday to Thursday. Work hours: 09:00 to 18:00.
-- "At night" for the corridor path light: 23:00 until sunrise.
+- Workdays: Sunday to Thursday.
 - Every time of day the routines use can be changed in the app. Defaults:
   wake time 07:00, work 09:00 to 18:00, night from 23:00, watering reminder at
   18:00, holiday lights off from 22:30.
-- Reading light (nightstand, two presses): both bedside lamps, 40%, 2700K.
+- Someone home: Nadav's phone is home, or its place is not known (the phone is
+  not set up yet, or its tracker is lost), or Guest mode is on. Only a known
+  "away" means nobody is home.
+- Leaving: Away runs once the phone has been away for 3 minutes, so a location
+  blip does not switch everything off.
 - Every button's hold: all lights off; the AC and plugs stay as they are.
-- Balcony door pausing the AC: the AC comes back on when the door closes.
+- Balcony door pausing the AC: the AC comes back on when the door closes, if
+  nobody changed it meanwhile and someone is home.
 - Laundry done: below 3 W for three minutes after a run above 10 W.
-- Watering reminder: every three days at 18:00, skipped if it rained in the last 24 hours.
 - HomePod announcements and pausing the TV are added once those devices are paired.
 - No house-mode helper.
-- Master bedroom: a third SwitchBot Curtain 3, opened by Morning on workdays.
-- Good night: both bedside lamps.
-- The living arc lamp is a WiZ bulb, `light.living_arc_lamp`, with no smart
-  plug (owner, 3 Dec 2026).
+- Automations, scripts and scenes made in the Home Assistant UI keep working
+  next to the ones in git; deploy never overwrites them.
 
 ### Extras
 
@@ -184,15 +192,15 @@ around this apartment rather than a generic dashboard.
 
 ### What gets built
 
-One git repo, `home`, with two parts:
+One git repo (`smart-home`) with two parts:
 
 1. `ha-config/`: Home Assistant configuration as code. YAML packages for
-   helpers (guest mode, holiday mode, wake time), scenes, scripts,
+   helpers (guest mode, holiday mode, the times), scenes, scripts,
    automations, Adaptive Lighting and the HomeKit Bridge filter. Device pairing
    stays in the Home Assistant UI; everything that is logic lives in git.
 2. `app/`: the control app. A single-page PWA in TypeScript (Vite + Preact),
    no backend of its own. Served by Home Assistant from `/config/www/home/`,
-   so it lives at `http://<hub>:8123/local/home/` on the same origin, and talks
+   so it lives at `http://<hub>:8123/local/home/index.html` on the same origin, and talks
    to the WebSocket API through `home-assistant-js-websocket`. Login uses
    Home Assistant's own OAuth flow; the iPad gets its own non-admin user.
 
@@ -204,8 +212,8 @@ One git repo, `home`, with two parts:
 - Room sheet: lights (on, brightness, warmth), curtains, AC (mode, temperature),
   sensors (temperature, last motion), plugs (on, watts).
 - Scenes: large buttons for the nine scenes.
-- Routines: every automation as a toggle with a one-line description, plus the
-  wake-time picker and the guest and holiday switches.
+- Routines: every routine as a toggle with a one-line description, a picker
+  for each time the routines use, and the guest and holiday switches.
 - Vacuum: start, pause, dock, clean one room.
 - Leaving check: what is still on or open, one button to fix it all.
 - Talk to your home: a chat box on the Home screen, on the iPad and the iPhone.
@@ -222,6 +230,9 @@ One git repo, `home`, with two parts:
 ### Naming convention
 
 Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
+`home` stands for the whole apartment and `laundry` for the washing machine's
+corner. A few names are fixed exceptions with no room: the Govee floor lamp,
+the front door, the three buttons and the vacuum.
 
 - Lights: `light.living_arc_lamp`, `light.living_mushroom_lamp`,
   `light.living_tv_backlight`, `light.govee_floor_lamp`, `light.dining_pendant`,
@@ -240,22 +251,17 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
 
 #### Entities the config defines
 
-Added for milestone 3; not in the doc yet (nor is `cover.master_curtain`
-above, the owner's decision of 3 Dec 2026). These are not paired devices: the
-YAML in `ha-config/` creates them, so their ids are fixed there.
+These are not paired devices: the YAML in `ha-config/` creates them, so their
+ids are fixed there.
 
 - Scenes, one script each: `script.scene_morning`, `script.scene_evening`,
   `script.scene_dinner`, `script.scene_movie`, `script.scene_focus`,
   `script.scene_good_night`, `script.scene_away`, `script.scene_welcome`. Guest
   mode, the ninth scene, is the switch `input_boolean.guest_mode`.
-- Helpers: `input_boolean.guest_mode`, `input_boolean.holiday_mode`,
-  `input_datetime.wake_time`
+- Modes: `input_boolean.guest_mode`, `input_boolean.holiday_mode`
 - Messages: `script.notify_nadav`, the one place that decides how a message
   reaches the phone.
 - Vacuum: `sensor.vacuum_last_run`, when it last started cleaning (Away reads it).
-
-Added for milestone 4 (not in the doc yet):
-
 - All lights off (every button's hold): `script.home_lights_off`
 - Reading light (the nightstand button's two presses): `script.master_reading_light`
 - Sets of devices, each listed once and used by the scenes and routines:
@@ -263,14 +269,15 @@ Added for milestone 4 (not in the doc yet):
   `group.master_bedside_lamps`, `group.living_curtains`, `group.home_curtains`
   (all three curtains), and
   `group.home_timed_scenes` (the scenes that keep running: a fade or a timer)
-- Times, set on the Routines screen: `input_datetime.office_work_start`,
+- Times, set on the Routines screen: `input_datetime.wake_time`,
+  `input_datetime.office_work_start`,
   `input_datetime.office_work_end`, `input_datetime.home_night_start`,
   `input_datetime.balcony_watering_time`, `input_datetime.home_holiday_lights_off`.
   Their defaults are set once by `automation.home_default_times`.
 - Time windows and presence: `binary_sensor.home_workday` (Sunday to Thursday),
-  `binary_sensor.office_work_hours` (workdays 09:00 to 18:00),
-  `binary_sensor.home_night` (23:00 to sunrise), `binary_sensor.home_occupied`
-  (Nadav home, or Guest mode on)
+  `binary_sensor.office_work_hours` (workdays, "Work starts" to "Work ends"),
+  `binary_sensor.home_night` ("Night starts" to sunrise),
+  `binary_sensor.home_occupied` (someone home, as defined in section 4)
 - Laundry: `binary_sensor.laundry_washer_running`
 - Balcony: `sensor.balcony_last_rain`
 - Routines, one automation each (a toggle in the app):
@@ -316,7 +323,7 @@ south. Rectangles are [x0,x1]×[y0,y1].
    built and tested before any device arrives. CI runs yamllint and Home
    Assistant's config check on every push.
 2. Read-only dashboard: connect, log in, floor plan with live states.
-3. Control: lights, curtains, AC and scenes from the app.
+3. Control: lights, curtains, AC, plugs and scenes from the app.
 4. Routines as code: all section 4 automations as YAML packages, each with a
    toggle in the app.
 5. Deploy and iPad: `make deploy` checks the config on the hub, copies
