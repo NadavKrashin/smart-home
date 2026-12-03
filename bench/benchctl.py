@@ -315,7 +315,7 @@ ALL_LIGHTS = [
     "light.office_ceiling",
     "light.guest_ceiling",
 ]
-CURTAINS = ["cover.living_curtain_left", "cover.living_curtain_right"]
+CURTAINS = ["cover.living_curtain_left", "cover.living_curtain_right", "cover.master_curtain"]
 
 
 def smoke_scenes(bench, expect):
@@ -340,6 +340,7 @@ def smoke_scenes(bench, expect):
         bench.call("cover.open_cover", CURTAINS)
         bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="off")
         bench.call("switch.turn_off", "switch.office_desk")
+        bench.call("switch.turn_on", "switch.living_arc_plug")
         bench.call("input_boolean.turn_off", "input_boolean.guest_mode")
         for door in ("front_door", "balcony_door"):
             bench.call("input_boolean.turn_off", f"input_boolean.bench_{door}")
@@ -361,7 +362,13 @@ def smoke_scenes(bench, expect):
     print("Scenes:")
     reset()
 
+    # The arc lamp is a bulb on a plug. Plug off: no bulb, until a scene needs it.
+    bench.call("switch.turn_off", "switch.living_arc_plug")
+    expect("arc lamp: unreachable while its plug is off", "light.living_arc_lamp", lambda s: s["state"] == "unavailable")
+
     run("dinner")
+    expect("Dinner: switches the arc lamp's plug on", "switch.living_arc_plug", lambda s: s["state"] == "on")
+    expect("Dinner: arc lamp 30%", "light.living_arc_lamp", lit(30))
     expect("Dinner: pendant 40%", "light.dining_pendant", lit(40))
     expect("Dinner: living lamps 30%", "light.living_mushroom_lamp", lit(30))
     expect("Dinner: TV light off", "light.living_tv_backlight", off)
@@ -372,9 +379,13 @@ def smoke_scenes(bench, expect):
     expect("Movie: TV backlight on, warm", "light.living_tv_backlight", lit(20))
     expect("Movie: the rest off", "light.dining_pendant", off)
 
-    run("morning")
+    bench.call("cover.close_cover", "cover.master_curtain")
+    run("morning", bedroom_curtain=False)
     expect("Morning: bedside on", "light.master_bedside_left", lit(70))
     expect("Morning: curtains open", "cover.living_curtain_left", lambda s: s["state"] == "open")
+    expect("Morning (weekend): bedroom curtain stays closed", "cover.master_curtain", lambda s: s["state"] == "closed")
+    run("morning")
+    expect("Morning: bedroom curtain opens", "cover.master_curtain", lambda s: s["state"] == "open")
     expect("Morning: living room soft daylight", "light.govee_floor_lamp", lit(60, 4000))
 
     run("evening")

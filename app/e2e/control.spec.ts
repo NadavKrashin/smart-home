@@ -136,6 +136,31 @@ test("a plug is switched from its room", async ({ page }) => {
   await expect.poll(() => is("switch.office_desk")).toBe("off");
 });
 
+test("the arc lamp is out of reach while its plug is off; a scene brings it back", async ({ page }) => {
+  const sheet = await openRoom(page, "living", "Living");
+  const lamp = sheet.getByRole("switch", { name: "Arc lamp", exact: true });
+  const plug = sheet.getByRole("switch", { name: "Arc lamp plug" });
+  await expect(lamp).toBeEnabled();
+
+  await plug.click();
+  await expect.poll(() => is("switch.living_arc_plug")).toBe("off");
+  await expect(sheet.locator('[data-entity="light.living_arc_lamp"]')).toContainText("Unavailable");
+  await expect(lamp).toBeDisabled();
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Movie" }).click();
+  await expect.poll(() => is("switch.living_arc_plug")).toBe("on");
+  await expect.poll(() => brightness("light.living_arc_lamp")).toBe(26);
+});
+
+test("the master bedroom curtain is in its room", async ({ page }) => {
+  const sheet = await openRoom(page, "master", "Master");
+  await sheet.getByRole("button", { name: "Close" }).last().click();
+  await expect.poll(() => is("cover.master_curtain")).toBe("closed");
+  await sheet.getByRole("button", { name: "Open" }).click();
+  await expect.poll(() => is("cover.master_curtain")).toBe("open");
+});
+
 test("a scene button on the Home screen runs the scene", async ({ page }) => {
   const row = page.getByRole("group", { name: "Scenes" });
   await expect(row.getByRole("button")).toHaveCount(8);

@@ -9,6 +9,9 @@
 # buttons, leaving home) is the routines' job. The ninth scene, Guest mode, is
 # the switch `input_boolean.guest_mode` in helpers.yaml.
 #
+# "Off" always means the bulb, never a plug: a bulb without power cannot be
+# reached. Scenes that use the arc lamp switch its plug on first if needed.
+#
 # Lights are always warm white: brightness and colour temperature only.
 # Levels the plan does not give are marked "chosen"; change them here.
 
@@ -19,6 +22,14 @@ script:
     description: Bedroom bulbs fade up, curtains open, living room to soft daylight.
     mode: restart
     fields:
+      bedroom_curtain:
+        name: Bedroom curtain
+        description: >-
+          Open the master-bedroom curtain too. The wake-time routine turns this
+          off on weekends, when it stays closed until you open it.
+        default: true
+        selector:
+          boolean:
       fade_minutes:
         name: Fade minutes
         description: >-
@@ -60,6 +71,25 @@ script:
           entity_id:
             - cover.living_curtain_left
             - cover.living_curtain_right
+      - if: "{{ bedroom_curtain | default(true) }}"
+        then:
+          - action: cover.open_cover
+            target:
+              entity_id: cover.master_curtain
+      # The arc lamp is a smart bulb on a smart plug. If the plug is off the
+      # bulb has no power, so switch it on and give the bulb time to come back.
+      - &arc_lamp_ready
+        if:
+          - condition: state
+            entity_id: switch.living_arc_plug
+            state: "off"
+        then:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.living_arc_plug
+          - wait_template: "{{ states('light.living_arc_lamp') not in ['unavailable', 'unknown'] }}"
+            timeout: "00:00:20"
+            continue_on_timeout: true
       # chosen: "soft daylight" is 4000K at 60%
       - action: light.turn_on
         target: &living_lamps
@@ -81,6 +111,7 @@ script:
         action: script.turn_off
         target:
           entity_id: script.scene_morning
+      - *arc_lamp_ready
       # chosen: lamps at 60%, backlight at 40%
       - action: light.turn_on
         target: *living_lamps
@@ -114,6 +145,7 @@ script:
     mode: restart
     sequence:
       - *stop_morning
+      - *arc_lamp_ready
       - action: light.turn_on
         target:
           entity_id: light.dining_pendant
@@ -136,6 +168,7 @@ script:
     mode: restart
     sequence:
       - *stop_morning
+      - *arc_lamp_ready
       - action: cover.close_cover
         target: *curtains
       - action: light.turn_off
@@ -210,7 +243,7 @@ script:
             - light.entrance_ceiling
             - light.office_ceiling
             - light.guest_ceiling
-      # The plan says "bedside lamp" without a side, so this uses both.
+      # Both bedside lamps (the owner's choice).
       - action: light.turn_on
         target: *bedside
         data:

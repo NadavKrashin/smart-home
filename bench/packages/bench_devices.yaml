@@ -17,6 +17,8 @@ template:
       - default_entity_id: light.living_arc_lamp
         unique_id: bench_living_arc_lamp
         name: Living arc lamp
+        # A bulb on a smart plug: no power, no bulb.
+        availability: "{{ not is_state('switch.living_arc_plug', 'off') }}"
         <<: &bench_light
           optimistic: true
           min_kelvin: "2200"
@@ -81,6 +83,10 @@ template:
       - default_entity_id: cover.living_curtain_right
         unique_id: bench_living_curtain_right
         name: Living curtain right
+        <<: *bench_curtain
+      - default_entity_id: cover.master_curtain
+        unique_id: bench_master_curtain
+        name: Master curtain
         <<: *bench_curtain
 
   # --- Living-room AC (the real one is IR through the SwitchBot Hub 2) -------
@@ -257,6 +263,10 @@ automation:
       - trigger: homeassistant
         event: start
     actions:
+      # The arc lamp's plug rests on, so its bulb can be reached.
+      - action: switch.turn_on
+        target:
+          entity_id: switch.living_arc_plug
       - repeat:
           for_each:
             - domain: light

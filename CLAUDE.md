@@ -59,12 +59,6 @@ into earlier milestones.
 - Exact Govee floor lamp model, and whether it and the T2 offer LAN control.
 - Does the mamad have its own AC unit?
 - TV model (for the "pause TV" step in the alert routine).
-- The arc lamp has both a smart bulb (`light.living_arc_lamp`) and a smart plug
-  (`switch.living_arc_plug`). Plug off means the bulb is unreachable. Scenes
-  only use the bulb; should anything switch the plug?
-- Section 4 has master-bedroom curtains opening at wake time, but the only
-  curtain motors are the two in the living room.
-- Good night says "bedside lamp" without a side; the scene uses both.
 - The iPhone's notify action name (exists once the Companion app is installed);
   `script.notify_nadav` needs it to reach the phone.
 
@@ -104,6 +98,10 @@ App notes:
   the app starts them with `script.turn_on` and holds no scene logic. Levels the
   plan does not give are marked `chosen` there. `make smoke` runs every scene
   on the bench and checks the result.
+- The arc lamp is a smart bulb (`light.living_arc_lamp`) on a smart plug
+  (`switch.living_arc_plug`). Scenes that use the lamp switch the plug on first;
+  nothing switches it off automatically. The bench's fake lamp is unavailable
+  while the plug is off.
 - Messages go through `script.notify_nadav` (helpers.yaml), never a notify
   action directly.
 - Home Assistant does not serve a directory index: the app's URL is

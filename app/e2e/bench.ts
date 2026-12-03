@@ -96,12 +96,14 @@ const LIGHTS = [
   "light.guest_ceiling",
 ];
 
-/** Everything the app can change, back to rest: lights and plugs off, curtains open, AC off. */
+/** Everything the app can change, back to rest: lights off, curtains open, AC off. */
 export async function rest() {
   await call("light.turn_off", LIGHTS);
-  await call("cover.open_cover", ["cover.living_curtain_left", "cover.living_curtain_right"]);
+  await call("cover.open_cover", ["cover.living_curtain_left", "cover.living_curtain_right", "cover.master_curtain"]);
   await call("climate.set_temperature", "climate.living_ac", { temperature: 24 });
   await call("climate.set_hvac_mode", "climate.living_ac", { hvac_mode: "off" });
-  await call("switch.turn_off", ["switch.office_desk", "switch.living_arc_plug"]);
+  await call("switch.turn_off", "switch.office_desk");
+  // The arc lamp's bulb is only reachable while its plug is on.
+  await call("switch.turn_on", "switch.living_arc_plug");
   await call("input_boolean.turn_off", "input_boolean.guest_mode");
 }

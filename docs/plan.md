@@ -35,7 +35,7 @@ bulb, a plug, a clip-on motor or a stick-on battery sensor.
    +-----------------+-------------+-------------+------------------+
    Wi-Fi (local)     Zigbee (local)   SwitchBot Hub 2       Cloud-linked
    WiZ bulbs         SLZB-06 on       (Matter over Wi-Fi)   Roborock vacuum
-   Switcher plugs    Ethernet         curtain motors x2     Home Front alerts
+   Switcher plugs    Ethernet         curtain motors x3     Home Front alerts
    Govee floor lamp  motion x3        living-room AC (IR)   iPhone presence
    + TV backlight    door x2          temp + humidity
                      buttons x3                             Claude (chat box)
@@ -72,7 +72,7 @@ stay local and never go through it.
 | Switcher Smart Plug, Breeze AC controller, Touch boiler switch | `switcher_kis` (core) | Local push. Plugs report power |
 | Govee floor lamp, Govee TV backlight T2 | `govee_light_local` (core) | Needs LAN control enabled per device in the Govee app; not every model supports it |
 | Zigbee sensors and buttons | ZHA via SMLIGHT SLZB-06 over Ethernet (network coordinator, no USB passthrough into the VM) | Zigbee2MQTT also possible |
-| SwitchBot Curtain 3 x2, living-room AC via IR | Matter (SwitchBot Hub 2 as Matter bridge) | Hub 2 bridges up to 8 Matter devices. IR AC over Matter: on/off, cool, warm, set temperature. Curtains over Matter: open/close |
+| SwitchBot Curtain 3 x3, living-room AC via IR | Matter (SwitchBot Hub 2 as Matter bridge) | Hub 2 bridges up to 8 Matter devices. IR AC over Matter: on/off, cool, warm, set temperature. Curtains over Matter: open/close |
 | Roborock Qrevo Edge 5V1 | `roborock` (core) | Local commands, but needs Roborock's cloud; blocks local control when offline. Maps and routines come from the cloud |
 | Home Front Command alerts | `oref_alert` (HACS, github.com/amitfin/oref_alert) | `sensor.oref_alert` state: ok / pre_alert / alert, for the home location |
 | Adaptive lighting | Adaptive Lighting (HACS) | |
@@ -85,7 +85,7 @@ stay local and never go through it.
 | Device | Qty | Where |
 | --- | --- | --- |
 | Philips Smart LED A60 E27 (WiZ), tunable white 2200–6500K | 7 | Living, dining, bedrooms (E14 for mushroom lamps if needed) |
-| SwitchBot Curtain 3 (rod) | 2 | Living room |
+| SwitchBot Curtain 3 (rod) | 3 | Living room (2), master bedroom (1) |
 | SwitchBot Hub 2 | 1 | Living room, in sight of the AC |
 | Govee TV backlight T2 | 1 | Living room |
 | Govee floor lamp (owned) | 1 | Living room |
@@ -209,7 +209,7 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
   `light.master_bedside_left`, `light.master_bedside_right`,
   `light.office_ceiling`, `light.guest_ceiling`
 - Covers and climate: `cover.living_curtain_left`, `cover.living_curtain_right`,
-  `climate.living_ac`
+  `cover.master_curtain`, `climate.living_ac`
 - Plugs: `switch.laundry_washer`, `switch.office_desk`, `switch.living_arc_plug`
 - Sensors: `binary_sensor.front_door`, `binary_sensor.balcony_door`,
   `binary_sensor.corridor_motion`, `binary_sensor.entrance_motion`,
@@ -219,7 +219,8 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
 
 #### Entities the config defines
 
-Added for milestone 3; not in the doc yet. These are not paired devices: the
+Added for milestone 3; not in the doc yet (nor is `cover.master_curtain`
+above, the owner's decision of 3 Dec 2026). These are not paired devices: the
 YAML in `ha-config/` creates them, so their ids are fixed there.
 
 - Scenes, one script each: `script.scene_morning`, `script.scene_evening`,

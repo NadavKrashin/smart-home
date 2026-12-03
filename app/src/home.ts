@@ -104,6 +104,7 @@ export const rooms: Room[] = [
     devices: [
       d("light.master_bedside_left", "light", "Bedside left"),
       d("light.master_bedside_right", "light", "Bedside right"),
+      d("cover.master_curtain", "cover", "Curtain"),
       d("event.nightstand_button", "button", "Nightstand button"),
     ],
   },
