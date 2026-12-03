@@ -2,17 +2,18 @@
 // Scenes screen. A scene is a script on the hub; the app only starts it.
 
 import { useEffect, useRef, useState } from "preact/hooks";
-import { call, entities, status } from "../hass";
-import { AWAY, GUEST_MODE, type Scene, scenes } from "../home";
-import { canControl } from "../model";
+import { call, entities, setOn, usable } from "../hass";
+import { type Scene, scenes } from "../home";
+
+/** Milliseconds a tapped scene stays lit: long enough to see, short enough not to look like a mode. */
+const TAPPED_MS = 1400;
 
 function SceneButton({ scene, large }: { scene: Scene; large: boolean }) {
   const states = entities.value;
   const entity = states[scene.id];
-  const guest = states[GUEST_MODE]?.state === "on";
-  // Guest mode makes Away do nothing (plan.md), so do not offer it.
-  const paused = scene.id === AWAY && guest;
-  const disabled = status.value !== "online" || !canControl(entity) || paused;
+  // The hub ignores a paused scene (Away in Guest mode), so do not offer it.
+  const pausedBy = scene.pausedBy && states[scene.pausedBy.id]?.state === "on" ? scene.pausedBy : null;
+  const disabled = !usable(entity) || pausedBy !== null;
 
   // A script is only "on" while it runs, often for a blink. Keep the button
   // lit a moment so a tap is always acknowledged.
@@ -22,35 +23,39 @@ function SceneButton({ scene, large }: { scene: Scene; large: boolean }) {
 
   const on = entity?.state === "on";
   const active = scene.toggle ? on : on || tapped;
-  const does = paused ? "Paused while Guest mode is on" : scene.does;
+  const does = pausedBy ? `Paused while ${pausedBy.name} is on` : scene.does;
+  const doesId = `${large ? "grid" : "row"}-does-${scene.id}`;
 
   const press = () => {
     if (scene.toggle) {
-      void call(on ? "input_boolean.turn_off" : "input_boolean.turn_on", scene.id);
+      void setOn(scene.id, !on);
       return;
     }
     setTapped(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setTapped(false), 1400);
-    void call("script.turn_on", scene.id);
+    timer.current = setTimeout(() => setTapped(false), TAPPED_MS);
+    void call("script.turn_on", scene.id).then((started) => {
+      // Not started: the notice says why, and the button must not look as if it was.
+      if (!started) setTapped(false);
+    });
   };
 
   return (
     <button
       class="scene"
       type="button"
-      role={scene.toggle ? "switch" : undefined}
-      aria-checked={scene.toggle ? on : undefined}
+      {...(scene.toggle ? { role: "switch", "aria-checked": on } : {})}
       aria-label={scene.name}
-      title={large ? undefined : does}
-      data-scene={scene.id}
+      aria-describedby={doesId}
       data-active={active}
-      data-toggle={scene.toggle === true}
       disabled={disabled}
       onClick={press}
     >
       <span class="scene-name">{scene.name}</span>
-      {large && <span class="scene-does">{does}</span>}
+      {/* The row has no room for it, but a screen reader still gets what the scene does. */}
+      <span class={large ? "scene-does" : "visually-hidden"} id={doesId}>
+        {does}
+      </span>
       {scene.toggle && <span class="scene-state">{on ? "On" : "Off"}</span>}
     </button>
   );
@@ -59,6 +64,7 @@ function SceneButton({ scene, large }: { scene: Scene; large: boolean }) {
 /** The row on top of the Home screen. */
 export function SceneRow() {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box and legend; this is a plain labelled row
     <div class="scene-row" role="group" aria-label="Scenes">
       {scenes.map((scene) => (
         <SceneButton key={scene.id} scene={scene} large={false} />
@@ -67,13 +73,16 @@ export function SceneRow() {
   );
 }
 
-/** The Scenes screen: the same nine, large, each with what it does. */
-export function SceneGrid() {
+/** The Scenes screen: the same scenes, large, each with what it does. */
+export function ScenesScreen() {
   return (
-    <div class="scene-grid" role="group" aria-label="Scenes">
-      {scenes.map((scene) => (
-        <SceneButton key={scene.id} scene={scene} large={true} />
-      ))}
-    </div>
+    <main class="scenes-screen">
+      {/* biome-ignore lint/a11y/useSemanticElements: as in SceneRow */}
+      <div class="scene-grid" role="group" aria-label="Scenes">
+        {scenes.map((scene) => (
+          <SceneButton key={scene.id} scene={scene} large={true} />
+        ))}
+      </div>
+    </main>
   );
 }

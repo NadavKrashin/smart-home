@@ -2,6 +2,7 @@
 // No DOM and no network here, so all of it is unit tested (model.test.ts).
 
 import type { HassEntities, HassEntity } from "home-assistant-js-websocket";
+import type { Status } from "./hass";
 import type { Device, Room } from "./home";
 
 export type Tone =
@@ -15,41 +16,48 @@ export interface Described {
   tone: Tone;
 }
 
-type RGB = [number, number, number];
+export type RGB = readonly [number, number, number];
 
-/** Missing in Home Assistant (not paired yet). */
-export const isMissing = (entity: HassEntity | undefined): entity is undefined => entity === undefined;
-
-/** Exists but cannot be reached: bulb switched off at the wall, internet down, ... */
-export const isUnavailable = (entity: HassEntity | undefined) =>
-  entity !== undefined && (entity.state === "unavailable" || entity.state === "unknown");
+/** Has no usable state: not paired yet, or it cannot be reached (bulb off at the wall, internet down). */
+export const isGone = (entity: HassEntity | undefined): boolean =>
+  entity === undefined || entity.state === "unavailable" || entity.state === "unknown";
 
 // --- Light and colour -------------------------------------------------------
 
-// Warm white only (plan.md): amber at 2200K to a soft neutral at 6500K.
-const TINT_STOPS: [number, RGB][] = [
-  [2200, [226, 150, 78]],
-  [2700, [232, 172, 104]],
-  [4000, [236, 208, 164]],
-  [6500, [226, 230, 236]],
-];
+/** The white range of the bulbs (plan.md section 3), used when a light does not report its own. */
+export const MIN_KELVIN = 2200;
+export const MAX_KELVIN = 6500;
 const DEFAULT_KELVIN = 2700;
 
+/**
+ * Warm white only (plan.md): amber at 2200K to a soft neutral at 6500K.
+ * The warmth slider's gradient in styles.css uses the same colours
+ * (styles.test.ts keeps them equal).
+ */
+type Stop = readonly [kelvin: number, colour: RGB];
+export const TINT_STOPS: readonly [Stop, ...Stop[]] = [
+  [MIN_KELVIN, [226, 150, 78]],
+  [2700, [232, 172, 104]],
+  [4000, [236, 208, 164]],
+  [MAX_KELVIN, [226, 230, 236]],
+];
+
 export function tint(kelvin: number | null): RGB {
-  const k = Math.min(6500, Math.max(2200, kelvin ?? DEFAULT_KELVIN));
-  for (let i = 1; i < TINT_STOPS.length; i++) {
-    const [k0, c0] = TINT_STOPS[i - 1];
-    const [k1, c1] = TINT_STOPS[i];
+  const k = Math.min(MAX_KELVIN, Math.max(MIN_KELVIN, kelvin ?? DEFAULT_KELVIN));
+  let [k0, c0] = TINT_STOPS[0];
+  for (const [k1, c1] of TINT_STOPS.slice(1)) {
     if (k <= k1) return mix(c0, c1, (k - k0) / (k1 - k0));
+    [k0, c0] = [k1, c1];
   }
-  return TINT_STOPS[TINT_STOPS.length - 1][1];
+  return c0;
 }
 
 export function mix(a: RGB, b: RGB, t: number): RGB {
-  return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as RGB;
+  const channel = (from: number, to: number) => Math.round(from + (to - from) * t);
+  return [channel(a[0], b[0]), channel(a[1], b[1]), channel(a[2], b[2])];
 }
 
-export const css = ([red, green, blue]: RGB) => `rgb(${red} ${green} ${blue})`;
+export const rgbCss = ([red, green, blue]: RGB) => `rgb(${red} ${green} ${blue})`;
 
 export interface RoomLight {
   /** Lights that are on / lights in the room. */
@@ -85,13 +93,24 @@ export function roomLight(room: Room, entities: HassEntities): RoomLight {
   };
 }
 
-const ROOM_DARK: RGB = [27, 28, 30];
+/** A room with its lights off. Equal to `--room` in styles.css (styles.test.ts keeps them equal). */
+export const ROOM_DARK: RGB = [27, 28, 30];
+
+// How far a lit room moves from dark towards its lights' colour, and how
+// strong the glow around it is: a floor, so a single dim lamp still shows,
+// plus a share of the room's brightness.
+const FILL = { floor: 0.14, range: 0.34 };
+const HALO = { floor: 0.18, range: 0.3 };
 
 /** Fill colour of a room on the plan: matte dark, warming up with its lights. */
 export function roomFill(light: RoomLight): string {
-  if (!light.on) return css(ROOM_DARK);
-  // A single dim lamp should still be visible, so start at a floor.
-  return css(mix(ROOM_DARK, tint(light.kelvin), 0.14 + 0.34 * light.level));
+  if (!light.on) return rgbCss(ROOM_DARK);
+  return rgbCss(mix(ROOM_DARK, tint(light.kelvin), FILL.floor + FILL.range * light.level));
+}
+
+/** The soft light spilling around a lit room: its colour and how strong it is (0 = none). */
+export function roomHalo(light: RoomLight): { fill: string; opacity: number } {
+  return { fill: rgbCss(tint(light.kelvin)), opacity: light.on ? HALO.floor + HALO.range * light.level : 0 };
 }
 
 export function lightsOn(rooms: Room[], entities: HassEntities): number {
@@ -99,6 +118,35 @@ export function lightsOn(rooms: Room[], entities: HassEntities): number {
 }
 
 // --- Texts ------------------------------------------------------------------
+
+/** "1 light on", "3 lights on"; `none` when there are none. */
+export function lightsText(on: number, none = "lights off"): string {
+  if (on === 0) return none;
+  return on === 1 ? "1 light on" : `${on} lights on`;
+}
+
+/** What a screen reader says for a room on the plan. A room without lights is just its name. */
+export function roomLabel(room: Room, light: RoomLight): string {
+  return light.total ? `${room.name}, ${lightsText(light.on)}` : room.name;
+}
+
+/** The quiet line under the title: how many lights are on and how warm it is inside. */
+export function homeSummary(on: number, temperature: HassEntity | undefined): string {
+  const lights = lightsText(on, "All lights off");
+  const inside = degrees(temperature?.state);
+  return inside ? `${lights} · ${inside} inside` : lights;
+}
+
+const CONNECTION: Record<Status, string> = {
+  starting: "Connecting",
+  "signed-out": "Signed out",
+  connecting: "Connecting",
+  online: "Live",
+  offline: "Offline",
+};
+
+/** One word for the connection, shown next to the dot in the header. */
+export const connectionLabel = (status: Status) => CONNECTION[status];
 
 export function ago(iso: string, nowMs: number): string {
   const minutes = Math.floor((nowMs - Date.parse(iso)) / 60_000);
@@ -144,13 +192,13 @@ export function watts(entity: HassEntity | undefined): string | null {
  * One line of text for a device, plus how much attention it deserves.
  * `power` is the plug's power reading, when it has one.
  */
-export function describe(
+export function describeDevice(
   device: Device,
   entity: HassEntity | undefined,
   nowMs: number,
   power?: HassEntity,
 ): Described {
-  if (isMissing(entity)) return { text: "Not set up", tone: "gone" };
+  if (entity === undefined) return { text: "Not set up", tone: "gone" };
   if (entity.state === "unavailable") return { text: "Unavailable", tone: "gone" };
   const { state, attributes } = entity;
   // Event entities are "unknown" until the first press; that is handled below.
@@ -174,7 +222,7 @@ export function describe(
     case "climate": {
       if (state === "off") return { text: "Off", tone: "idle" };
       const target = degrees(attributes.temperature);
-      return { text: target ? `${sentence(state)} to ${target}` : sentence(state), tone: "active" };
+      return { text: target ? `${modeLabel(state)} to ${target}` : modeLabel(state), tone: "active" };
     }
     case "plug": {
       if (state !== "on") return { text: "Off", tone: "idle" };
@@ -239,8 +287,8 @@ export function lightControl(entity: HassEntity): LightControl {
         ? Math.max(1, Math.round((attributes.brightness / 255) * 100))
         : null,
     kelvin: on && typeof attributes.color_temp_kelvin === "number" ? attributes.color_temp_kelvin : null,
-    minKelvin: typeof attributes.min_color_temp_kelvin === "number" ? attributes.min_color_temp_kelvin : 2200,
-    maxKelvin: typeof attributes.max_color_temp_kelvin === "number" ? attributes.max_color_temp_kelvin : 6500,
+    minKelvin: typeof attributes.min_color_temp_kelvin === "number" ? attributes.min_color_temp_kelvin : MIN_KELVIN,
+    maxKelvin: typeof attributes.max_color_temp_kelvin === "number" ? attributes.max_color_temp_kelvin : MAX_KELVIN,
     dimmable: modes.some((mode) => mode !== "onoff"),
     tunable: modes.includes("color_temp"),
   };
@@ -253,6 +301,8 @@ const COVER_STOP = 8;
 export interface CoverControl {
   /** 0 = closed, 100 = open; null if the cover does not report it. */
   position: number | null;
+  /** Where the position slider stands: the reported position, or the nearest end. */
+  sliderPosition: number;
   closed: boolean;
   fullyOpen: boolean;
   moving: boolean;
@@ -266,6 +316,7 @@ export function coverControl(entity: HassEntity): CoverControl {
   const position = typeof attributes.current_position === "number" ? attributes.current_position : null;
   return {
     position,
+    sliderPosition: position ?? (state === "closed" ? 0 : 100),
     closed: state === "closed",
     fullyOpen: state === "open" && (position === null || position >= 100),
     moving: state === "opening" || state === "closing",
@@ -285,7 +336,19 @@ const MODE_LABELS: Record<string, string> = {
   fan_only: "Fan",
 };
 
+/** An AC mode in a word ("Cool", "Fan"). The one place a mode becomes text. */
 export const modeLabel = (mode: string) => MODE_LABELS[mode] ?? sentence(mode);
+
+/** Running in some mode (not off, and reachable). */
+export const climateOn = (entity: HassEntity | undefined): entity is HassEntity =>
+  entity !== undefined && !isGone(entity) && entity.state !== "off";
+
+/** The AC next to a room's temperature on the plan: "Cool 24°"; null while it is off. */
+export function climateBadge(entity: HassEntity | undefined): { text: string; mode: string } | null {
+  if (!climateOn(entity)) return null;
+  const target = degrees(entity.attributes.temperature);
+  return { text: target ? `${modeLabel(entity.state)} ${target}` : modeLabel(entity.state), mode: entity.state };
+}
 
 export interface ClimateControl {
   mode: string;
@@ -307,9 +370,20 @@ export function climateControl(entity: HassEntity): ClimateControl {
     target: typeof attributes.temperature === "number" ? attributes.temperature : null,
     min: typeof attributes.min_temp === "number" ? attributes.min_temp : 16,
     max: typeof attributes.max_temp === "number" ? attributes.max_temp : 30,
-    step: typeof attributes.target_temp_step === "number" && attributes.target_temp_step > 0 ? attributes.target_temp_step : 1,
+    step:
+      typeof attributes.target_temp_step === "number" && attributes.target_temp_step > 0
+        ? attributes.target_temp_step
+        : 1,
   };
 }
+
+/** The target one step warmer (+1) or cooler (-1), kept inside the unit's range. */
+export function stepTarget(control: ClimateControl, from: number, direction: 1 | -1): number {
+  const next = Math.round((from + direction * control.step) / control.step) * control.step;
+  return Math.min(control.max, Math.max(control.min, next));
+}
+
+// --- Routines ---------------------------------------------------------------
 
 /** Home Assistant's time ("07:30:00") as an <input type="time"> value ("07:30"); null if unset. */
 export function timeValue(state: string | undefined): string | null {
@@ -321,10 +395,4 @@ export function timeValue(state: string | undefined): string | null {
 export function lastRan(entity: HassEntity | undefined, nowMs: number): string {
   const last = entity?.attributes.last_triggered;
   return typeof last === "string" && last ? `Ran ${ago(last, nowMs)}` : "Not run yet";
-}
-
-/** The target one step warmer (+1) or cooler (-1), kept inside the unit's range. */
-export function stepTarget(control: ClimateControl, from: number, direction: 1 | -1): number {
-  const next = Math.round((from + direction * control.step) / control.step) * control.step;
-  return Math.min(control.max, Math.max(control.min, next));
 }

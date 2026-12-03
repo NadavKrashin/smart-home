@@ -9,11 +9,17 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // A test may take this long in all; one check, click or page load only part
+  // of it, so that the step that is stuck is the one that fails and is named.
   timeout: 45_000,
   expect: { timeout: 15_000 },
   use: {
     baseURL: "http://127.0.0.1:8123/local/home/",
-    trace: "off",
+    actionTimeout: 10_000,
+    navigationTimeout: 15_000,
+    // A trace (DOM, network, console at every step) of a failure in CI, where
+    // nobody can watch the browser. Locally: `npm run e2e -- --trace on`.
+    trace: process.env.CI ? "retain-on-failure" : "off",
   },
   projects: [
     { name: "sign-in", testMatch: "sign-in.setup.ts" },
@@ -21,7 +27,11 @@ export default defineConfig({
       name: "dashboard",
       testMatch: "*.spec.ts",
       dependencies: ["sign-in"],
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1340, height: 800 }, storageState: "e2e/.auth/state.json" },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1340, height: 800 },
+        storageState: "e2e/.auth/state.json",
+      },
     },
   ],
 });

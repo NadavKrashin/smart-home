@@ -1,8 +1,11 @@
-// The apartment: rooms, their floor plan rectangles and the devices in them.
+// The apartment as the app sees it: rooms and their floor plan rectangles, the
+// devices in them, the scenes, the routines and the settings beside them.
 //
-// Everything here comes from docs/plan.md (floor plan coordinates, naming
-// convention and scenes). home.test.ts fails if this file and the plan disagree, so a
-// change starts in the plan, not here.
+// Entity ids and coordinates come from docs/plan.md; home.test.ts fails if this
+// file and the plan disagree, so a change starts in the plan, not here. Labels,
+// the one-line "does" texts and the door marks are the app's own.
+//
+// Components hold no entity ids and no copy of their own: they read them here.
 
 export type Kind =
   | "light"
@@ -16,6 +19,25 @@ export type Kind =
   | "button"
   | "vacuum"
   | "person";
+
+/**
+ * The Home Assistant domain each kind's entity ids must have. The app derives
+ * action names from the id (`light.turn_on`), so a kind on the wrong domain
+ * would send the wrong action; home.test.ts checks every device against this.
+ */
+export const KIND_DOMAIN: Record<Kind, string> = {
+  light: "light",
+  cover: "cover",
+  climate: "climate",
+  plug: "switch",
+  door: "binary_sensor",
+  motion: "binary_sensor",
+  temperature: "sensor",
+  alert: "sensor",
+  button: "event",
+  vacuum: "vacuum",
+  person: "person",
+};
 
 export interface Device {
   id: string;
@@ -53,6 +75,10 @@ const d = (id: string, kind: Kind, label: string, extra: Partial<Device> = {}): 
   ...extra,
 });
 
+export const ALERT_SENSOR = "sensor.oref_alert";
+/** The temperature in the one-line summary under the title. */
+export const HOME_TEMPERATURE = "sensor.living_temperature";
+
 export const rooms: Room[] = [
   {
     id: "living",
@@ -67,7 +93,7 @@ export const rooms: Room[] = [
       d("cover.living_curtain_left", "cover", "Left curtain"),
       d("cover.living_curtain_right", "cover", "Right curtain"),
       d("climate.living_ac", "climate", "Air conditioner"),
-      d("sensor.living_temperature", "temperature", "Temperature"),
+      d(HOME_TEMPERATURE, "temperature", "Temperature"),
       d("event.sofa_button", "button", "Sofa button"),
     ],
   },
@@ -146,7 +172,7 @@ export const rooms: Room[] = [
 
 /** Devices that belong to the home, not to one room on the plan. */
 export const homeDevices: Device[] = [
-  d("sensor.oref_alert", "alert", "Home Front alerts"),
+  d(ALERT_SENSOR, "alert", "Home Front alerts"),
   d("vacuum.roborock", "vacuum", "Vacuum"),
   d("person.nadav", "person", "Nadav"),
   // The plan does not say which room the washing machine is in.
@@ -154,6 +180,47 @@ export const homeDevices: Device[] = [
 ];
 
 export const allDevices: Device[] = [...rooms.flatMap((room) => room.devices), ...homeDevices];
+
+/** The device with this id. Throws on an unknown id, so a typo fails the tests instead of hiding a row. */
+export function device(id: string): Device {
+  const found = allDevices.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`home.ts has no device "${id}"`);
+  return found;
+}
+
+/** The home-level facts listed next to the plan, in this order. */
+export const statusDevices: Device[] = [
+  "binary_sensor.front_door",
+  "binary_sensor.balcony_door",
+  "climate.living_ac",
+  "vacuum.roborock",
+  "switch.laundry_washer",
+  ALERT_SENSOR,
+  "person.nadav",
+].map(device);
+
+/** A switch that changes how the home behaves while it is on (`input_boolean.*`). */
+export interface Mode {
+  id: string;
+  name: string;
+  /** One line: what is different while it is on. */
+  does: string;
+}
+
+export const GUEST_MODE = "input_boolean.guest_mode";
+export const HOLIDAY_MODE = "input_boolean.holiday_mode";
+
+const guestMode: Mode = {
+  id: GUEST_MODE,
+  name: "Guest mode",
+  does: "Someone else is home: Away does nothing and the vacuum waits",
+};
+
+/** The switches at the top of the Routines screen. */
+export const modes: Mode[] = [
+  guestMode,
+  { id: HOLIDAY_MODE, name: "Holiday mode", does: "Away for days: lamps come on in the evenings" },
+];
 
 export interface Scene {
   /** `script.scene_*` (run it) or, for Guest mode, an `input_boolean` (switch it). */
@@ -163,23 +230,28 @@ export interface Scene {
   does: string;
   /** A switch that stays on, not a button. */
   toggle?: boolean;
+  /** While this mode is on the scene does nothing (the hub's rule), so the app does not offer it. */
+  pausedBy?: Mode;
 }
 
-export const GUEST_MODE = "input_boolean.guest_mode";
 export const AWAY = "script.scene_away";
 
 // The nine scenes of plan.md section 4, in its order. What each one does is
 // written in ha-config/packages/scenes.yaml; the app only starts them.
 export const scenes: Scene[] = [
-  { id: "script.scene_morning", name: "Morning", does: "Bedroom lamps on, curtains open, living room to soft daylight" },
+  {
+    id: "script.scene_morning",
+    name: "Morning",
+    does: "Bedroom lamps on, curtains open, living room to soft daylight",
+  },
   { id: "script.scene_evening", name: "Evening", does: "Lamps warm, TV backlight on, curtains closed once it is dark" },
   { id: "script.scene_dinner", name: "Dinner", does: "Dining pendant 40%, living lamps 30%, TV light off" },
   { id: "script.scene_movie", name: "Movie", does: "Curtains closed, only the TV backlight and the arc lamp at 10%" },
   { id: "script.scene_focus", name: "Focus", does: "Office light cool and full, desk plug on" },
   { id: "script.scene_good_night", name: "Good night", does: "Everything off, bedside lamps for two minutes" },
-  { id: AWAY, name: "Away", does: "Lights and AC off, vacuum runs if it has not today" },
+  { id: AWAY, name: "Away", does: "Lights and AC off, vacuum runs if it has not today", pausedBy: guestMode },
   { id: "script.scene_welcome", name: "Welcome", does: "Entrance and hallway on, then Evening" },
-  { id: GUEST_MODE, name: "Guest mode", does: "While on, Away does nothing and the vacuum waits", toggle: true },
+  { ...guestMode, toggle: true },
 ];
 
 export interface Routine {
@@ -201,7 +273,6 @@ export interface TimeSetting {
 }
 
 export const WAKE_TIME = "input_datetime.wake_time";
-export const HOLIDAY_MODE = "input_boolean.holiday_mode";
 
 // Every automation of plan.md section 4, grouped by where it happens. The
 // logic is in ha-config/packages; the app only switches them on and off.
@@ -220,8 +291,16 @@ export const routineGroups: RoutineGroup[] = [
     place: "Living room",
     routines: [
       { id: "automation.living_sunset", name: "Sunset", does: "Evening at sunset, when someone is home" },
-      { id: "automation.living_curtains_at_dusk", name: "Curtains at dusk", does: "Curtains close 30 minutes after sunset" },
-      { id: "automation.living_sofa_button", name: "Sofa button", does: "Press: Movie. Twice: Dinner. Hold: all lights off" },
+      {
+        id: "automation.living_curtains_at_dusk",
+        name: "Curtains at dusk",
+        does: "Curtains close 30 minutes after sunset",
+      },
+      {
+        id: "automation.living_sofa_button",
+        name: "Sofa button",
+        does: "Press: Movie. Twice: Dinner. Hold: all lights off",
+      },
       { id: "automation.living_too_warm", name: "Too warm", does: "Above 27° with someone home, the AC cools to 24°" },
     ],
   },
@@ -249,7 +328,11 @@ export const routineGroups: RoutineGroup[] = [
         does: "Corridor motion at night: light at 10%, off two minutes later",
       },
       { id: "automation.entrance_button", name: "Entrance button", does: "Press: Away. Hold: all lights off" },
-      { id: "automation.entrance_welcome", name: "Welcome", does: "Front door opens after dark and nobody was home: Welcome" },
+      {
+        id: "automation.entrance_welcome",
+        name: "Welcome",
+        does: "Front door opens after dark and nobody was home: Welcome",
+      },
     ],
     times: [{ id: "input_datetime.home_night_start", name: "Night starts", does: "Night lasts until sunrise" }],
   },
@@ -261,7 +344,11 @@ export const routineGroups: RoutineGroup[] = [
         name: "Focus on motion",
         does: "Motion during work hours, Sunday to Thursday: Focus",
       },
-      { id: "automation.office_idle_off", name: "Idle off", does: "15 minutes without motion: light and desk plug off" },
+      {
+        id: "automation.office_idle_off",
+        name: "Idle off",
+        does: "15 minutes without motion: light and desk plug off",
+      },
     ],
     times: [
       { id: "input_datetime.office_work_start", name: "Work starts", does: "Work hours, Sunday to Thursday" },
@@ -293,7 +380,9 @@ export const routineGroups: RoutineGroup[] = [
         does: "Every three days, unless it rained in the last day",
       },
     ],
-    times: [{ id: "input_datetime.balcony_watering_time", name: "Reminder time", does: "When the watering reminder comes" }],
+    times: [
+      { id: "input_datetime.balcony_watering_time", name: "Reminder time", does: "When the watering reminder comes" },
+    ],
   },
   {
     place: "Chores",
@@ -309,7 +398,11 @@ export const routineGroups: RoutineGroup[] = [
   {
     place: "Whole home",
     routines: [
-      { id: "automation.home_away", name: "Leaving home", does: "Away when your phone leaves home, unless Guest mode is on" },
+      {
+        id: "automation.home_away",
+        name: "Leaving home",
+        does: "Away when your phone leaves home, unless Guest mode is on",
+      },
       {
         id: "automation.home_holiday_lights",
         name: "Holiday lights",
@@ -327,12 +420,17 @@ export const routineGroups: RoutineGroup[] = [
 ];
 
 export const routines: Routine[] = routineGroups.flatMap((group) => group.routines);
-export const times: TimeSetting[] = [
-  { id: WAKE_TIME, name: "Wake time", does: "The bedroom starts to fade up 15 minutes before" },
-  ...routineGroups.flatMap((group) => group.times ?? []),
-];
 
-/** The room the Home Front alert routine lights up (the shelter). */
+/** The one time that belongs to no group: it sits at the top of the Routines screen. */
+export const wakeTime: TimeSetting = {
+  id: WAKE_TIME,
+  name: "Wake time",
+  does: "The bedroom starts to fade up 15 minutes before",
+};
+
+export const times: TimeSetting[] = [wakeTime, ...routineGroups.flatMap((group) => group.times ?? [])];
+
+/** The room the Home Front alert routine lights up (the shelter): a room id. */
 export const SHELTER_ROOM = "guest";
 
 export interface DoorMark {

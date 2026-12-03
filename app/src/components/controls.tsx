@@ -3,61 +3,35 @@
 
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { Draft, type DraftOptions } from "../draft";
 
 /**
- * A number the user is changing.
+ * A value the user is changing: shows theirs at once, sends it to the hub with
+ * the timing in `options`, and goes back to the real value once the hub
+ * confirms it, the send fails, or a few seconds pass (see draft.ts).
  *
- * Shows their value at once, sends it at most every `wait` ms while they keep
- * going (so a dragged slider does not flood the hub), and goes back to the
- * real value once the hub reports the same number, or after a few seconds if
- * it never does.
+ * Returns what to show and the function to call with the user's choice;
+ * `final` (finger lifted) sends without waiting.
  */
-export function useDraft(
-  actual: number | null,
-  send: (value: number) => void,
-  wait = 250,
-): [number | null, (value: number, final?: boolean) => void] {
-  const [draft, setDraft] = useState<number | null>(null);
-  const timing = useRef({
-    send: undefined as ReturnType<typeof setTimeout> | undefined,
-    release: undefined as ReturnType<typeof setTimeout> | undefined,
-    lastTime: 0,
-    lastValue: null as number | null,
-  });
-
+export function useDraft<T>(
+  actual: T | null,
+  send: (value: T) => Promise<boolean>,
+  options?: Partial<DraftOptions>,
+): [T | null, (value: T, final?: boolean) => void] {
+  const [shown, setShown] = useState<T | null>(null);
+  // The latest `send`, without rebuilding the draft on every render.
+  const latestSend = useRef(send);
   useEffect(() => {
-    if (draft !== null && draft === actual && timing.current.lastValue === draft) setDraft(null);
-  }, [actual, draft]);
+    latestSend.current = send;
+  });
+  // Created once per control; `options` are read when it is.
+  const [draft] = useState(() => new Draft<T>((value) => latestSend.current(value), setShown, options));
 
-  useEffect(
-    () => () => {
-      clearTimeout(timing.current.send);
-      clearTimeout(timing.current.release);
-    },
-    [],
-  );
+  useEffect(() => draft.confirm(actual), [draft, actual]);
+  // Leaving (the sheet closes): a value still waiting is sent, not dropped.
+  useEffect(() => () => draft.dispose(), [draft]);
 
-  const set = (value: number, final = true) => {
-    const t = timing.current;
-    setDraft(value);
-    clearTimeout(t.release);
-    t.release = setTimeout(() => setDraft(null), 4000);
-    clearTimeout(t.send);
-    const flush = () => {
-      if (t.lastValue === value) return;
-      t.lastTime = Date.now();
-      t.lastValue = value;
-      send(value);
-    };
-    const due = t.lastTime + wait - Date.now();
-    if (final || due <= 0) flush();
-    else t.send = setTimeout(flush, due);
-  };
-
-  // A change made elsewhere (a scene, a button) must be sendable again later.
-  if (draft === null) timing.current.lastValue = null;
-
-  return [draft ?? actual, set];
+  return [shown ?? actual, draft.set];
 }
 
 export function Toggle({
@@ -86,8 +60,18 @@ export function Toggle({
   );
 }
 
+/** A change the user made. Resolves to false if it could not be carried out. */
+type Send<T> = (value: T) => Promise<boolean>;
+
+// How each control paces what it sends (see DraftOptions).
+/** A dragged slider: the lamp follows the finger, a few times a second. */
+const SLIDER_DRAFT = { wait: 250, leading: true } as const;
+/** Taps on − and +: one command once the tapping stops, not one per tap. */
+const STEPPER_DRAFT = { wait: 600, leading: false } as const;
+
 export function Slider({
   label,
+  name,
   kind,
   value,
   min,
@@ -97,8 +81,10 @@ export function Slider({
   describe,
   onChange,
 }: {
-  /** Shown beside the track and read by screen readers. */
+  /** Shown beside the track. */
   label: string;
+  /** What a screen reader calls it: say whose it is ("Pendant brightness"). */
+  name: string;
   kind: "brightness" | "warmth" | "position";
   value: number | null;
   min: number;
@@ -107,9 +93,9 @@ export function Slider({
   disabled?: boolean;
   /** The value in words, for screen readers ("40%"). */
   describe: (value: number) => string;
-  onChange: (value: number) => void;
+  onChange: Send<number>;
 }) {
-  const [shown, set] = useDraft(value, onChange);
+  const [shown, set] = useDraft(value, onChange, SLIDER_DRAFT);
   const current = Math.min(max, Math.max(min, shown ?? min));
   const fill = max > min ? ((current - min) / (max - min)) * 100 : 0;
   return (
@@ -122,6 +108,7 @@ export function Slider({
         step={step}
         value={current}
         disabled={disabled}
+        aria-label={name}
         aria-valuetext={describe(current)}
         style={{ "--fill": `${fill}%` }}
         onInput={(event) => set(Number(event.currentTarget.value), false)}
@@ -150,14 +137,15 @@ export function Stepper({
   /** The value one step down (-1) or up (+1) from `from`. */
   next: (from: number, direction: 1 | -1) => number;
   describe: (value: number) => string;
-  onChange: (value: number) => void;
+  onChange: Send<number>;
 }) {
-  const [shown, set] = useDraft(value, onChange, 600);
+  const [shown, set] = useDraft(value, onChange, STEPPER_DRAFT);
   const step = (direction: 1 | -1) => {
-    if (shown !== null) set(next(shown, direction), false);
+    if (shown !== null) set(next(shown, direction));
   };
   const stuck = (direction: 1 | -1) => shown === null || next(shown, direction) === shown;
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset brings a box and a legend; this is two buttons and a number under one name
     <div class="stepper" role="group" aria-label={label}>
       <button type="button" aria-label={lower} disabled={disabled || stuck(-1)} onClick={() => step(-1)}>
         −
@@ -186,6 +174,7 @@ export function Segmented<T extends string>({
   return (
     <div class="segmented" role="radiogroup" aria-label={label}>
       {options.map((option) => (
+        // biome-ignore lint/a11y/useSemanticElements: styled as one bar; a native radio would need a hidden input and a label for the same result
         <button
           key={option.value}
           type="button"

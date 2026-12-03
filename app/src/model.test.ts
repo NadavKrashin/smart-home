@@ -1,20 +1,33 @@
 import type { HassEntities, HassEntity } from "home-assistant-js-websocket";
-import { describe as suite, expect, it } from "vitest";
-import { type Device, rooms } from "./home";
+import { describe, expect, it } from "vitest";
+import { type Device, type Room, rooms } from "./home";
 import {
   ago,
   canControl,
+  climateBadge,
   climateControl,
+  climateOn,
+  connectionLabel,
   coverControl,
   degrees,
-  describe,
-  lightControl,
+  describeDevice,
+  homeSummary,
+  isGone,
   lastRan,
+  lightControl,
   lightsOn,
+  lightsText,
+  MAX_KELVIN,
+  MIN_KELVIN,
   modeLabel,
+  ROOM_DARK,
+  rgbCss,
   roomFill,
+  roomHalo,
+  roomLabel,
   roomLight,
   stepTarget,
+  TINT_STOPS,
   timeValue,
   tint,
   watts,
@@ -36,13 +49,25 @@ function entity(entity_id: string, state: string, attributes: Record<string, unk
 
 const states = (...list: HassEntity[]): HassEntities => Object.fromEntries(list.map((e) => [e.entity_id, e]));
 const device = (id: string, kind: Device["kind"]): Device => ({ id, kind, label: id });
-const living = rooms.find((room) => room.id === "living")!;
 
-suite("light", () => {
+function room(id: string): Room {
+  const found = rooms.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`no room "${id}"`);
+  return found;
+}
+
+const living = room("living");
+
+describe("light", () => {
   it("is warm at 2200K, clamps outside the bulbs' range, and never goes blue", () => {
-    expect(tint(2200)).toEqual([226, 150, 78]);
-    expect(tint(1000)).toEqual(tint(2200));
-    expect(tint(9000)).toEqual(tint(6500));
+    expect(tint(MIN_KELVIN)).toEqual([226, 150, 78]);
+    expect(tint(1000)).toEqual(tint(MIN_KELVIN));
+    expect(tint(9000)).toEqual(tint(MAX_KELVIN));
+    // Every stop is hit exactly, and the stops span the bulbs' range in order.
+    for (const [kelvin, colour] of TINT_STOPS) expect(tint(kelvin)).toEqual(colour);
+    const kelvins = TINT_STOPS.map(([kelvin]) => kelvin);
+    expect(kelvins).toEqual([...kelvins].sort((a, b) => a - b));
+    expect([kelvins.at(0), kelvins.at(-1)]).toEqual([MIN_KELVIN, MAX_KELVIN]);
     for (const kelvin of [2200, 2700, 3200, 4000, 5000, 6500]) {
       const [red, , blue] = tint(kelvin);
       expect(red + 12, `${kelvin}K`).toBeGreaterThanOrEqual(blue);
@@ -79,18 +104,66 @@ suite("light", () => {
       ),
     );
     expect(new Set([dark, dim, full]).size).toBe(3);
+    expect(dark).toBe(rgbCss(ROOM_DARK));
     expect(roomFill(roomLight(living, states(entity("light.living_arc_lamp", "unavailable"))))).toBe(dark);
+  });
+
+  it("glows around a lit room, more the brighter it is, and not at all around a dark one", () => {
+    const lit = (brightness: number) =>
+      roomHalo(roomLight(living, states(entity("light.living_arc_lamp", "on", { brightness }))));
+    expect(roomHalo(roomLight(living, {})).opacity).toBe(0);
+    expect(lit(26).opacity).toBeGreaterThan(0);
+    expect(lit(255).opacity).toBeGreaterThan(lit(26).opacity);
+    expect(lit(255).opacity).toBeLessThanOrEqual(1);
+    expect(lit(255).fill).toMatch(/^rgb\(/);
   });
 
   it("counts lights that are on across rooms", () => {
     expect(lightsOn(rooms, {})).toBe(0);
-    expect(
-      lightsOn(rooms, states(entity("light.dining_pendant", "on"), entity("light.office_ceiling", "on"))),
-    ).toBe(2);
+    expect(lightsOn(rooms, states(entity("light.dining_pendant", "on"), entity("light.office_ceiling", "on")))).toBe(2);
   });
 });
 
-suite("texts", () => {
+describe("summaries", () => {
+  it("counts lights in words", () => {
+    expect(lightsText(0)).toBe("lights off");
+    expect(lightsText(1)).toBe("1 light on");
+    expect(lightsText(3)).toBe("3 lights on");
+    expect(lightsText(0, "All lights off")).toBe("All lights off");
+  });
+
+  it("names a room for a screen reader", () => {
+    const one = roomLight(living, states(entity("light.living_arc_lamp", "on")));
+    expect(roomLabel(living, one)).toBe(`${living.name}, 1 light on`);
+    expect(roomLabel(living, roomLight(living, {}))).toBe(`${living.name}, lights off`);
+    // A room without lights is just its name.
+    const bare: Room = { ...living, name: "Balcony", devices: [] };
+    expect(roomLabel(bare, roomLight(bare, {}))).toBe("Balcony");
+  });
+
+  it("sums up the home in one line", () => {
+    expect(homeSummary(0, entity("sensor.t", "24.4"))).toBe("All lights off · 24.4° inside");
+    expect(homeSummary(1, entity("sensor.t", "24"))).toBe("1 light on · 24° inside");
+    expect(homeSummary(4, entity("sensor.t", "unavailable"))).toBe("4 lights on");
+    expect(homeSummary(4, undefined)).toBe("4 lights on");
+  });
+
+  it("puts the connection in a word", () => {
+    expect(connectionLabel("online")).toBe("Live");
+    expect(connectionLabel("offline")).toBe("Offline");
+    expect(connectionLabel("connecting")).toBe("Connecting");
+    expect(connectionLabel("starting")).toBe("Connecting");
+  });
+
+  it("tells a missing or unreachable entity from one with a state", () => {
+    expect(isGone(undefined)).toBe(true);
+    expect(isGone(entity("light.x", "unavailable"))).toBe(true);
+    expect(isGone(entity("light.x", "unknown"))).toBe(true);
+    expect(isGone(entity("light.x", "off"))).toBe(false);
+  });
+});
+
+describe("texts", () => {
   it("formats elapsed time", () => {
     const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
     expect(ago(at(0), NOW)).toBe("just now");
@@ -130,22 +203,26 @@ suite("texts", () => {
     ["person", "home", {}, "Home", "idle"],
     ["person", "not_home", {}, "Away", "idle"],
   ] as const)("%s %s -> %s", (kind, state, attributes, text, tone) => {
-    expect(describe(device("x.y", kind), entity("x.y", state, attributes), NOW)).toEqual({ text, tone });
+    expect(describeDevice(device("x.y", kind), entity("x.y", state, attributes), NOW)).toEqual({ text, tone });
   });
 
   it("says when motion was last seen", () => {
     const quiet = entity("binary_sensor.office_motion", "off", {}, NOW - 15 * 60_000);
-    expect(describe(device(quiet.entity_id, "motion"), quiet, NOW).text).toBe("Clear · 15 min ago");
+    expect(describeDevice(device(quiet.entity_id, "motion"), quiet, NOW).text).toBe("Clear · 15 min ago");
   });
 
   it("shows the last button press", () => {
     const pressed = new Date(NOW - 3 * 60_000).toISOString();
     expect(
-      describe(device("event.sofa_button", "button"), entity("event.sofa_button", pressed, { event_type: "double" }), NOW),
+      describeDevice(
+        device("event.sofa_button", "button"),
+        entity("event.sofa_button", pressed, { event_type: "double" }),
+        NOW,
+      ),
     ).toEqual({ text: "Double · 3 min ago", tone: "idle" });
-    expect(describe(device("event.sofa_button", "button"), entity("event.sofa_button", "unknown"), NOW).text).toBe(
-      "Not pressed yet",
-    );
+    expect(
+      describeDevice(device("event.sofa_button", "button"), entity("event.sofa_button", "unknown"), NOW).text,
+    ).toBe("Not pressed yet");
   });
 
   // plan.md section 6: unavailable is a normal state (wall switch off, internet
@@ -154,14 +231,14 @@ suite("texts", () => {
     "%s: unavailable, unknown and missing are 'gone', not errors",
     (kind) => {
       const subject = device("x.y", kind);
-      expect(describe(subject, entity("x.y", "unavailable"), NOW)).toEqual({ text: "Unavailable", tone: "gone" });
-      expect(describe(subject, entity("x.y", "unknown"), NOW)).toEqual({ text: "Unknown", tone: "gone" });
-      expect(describe(subject, undefined, NOW)).toEqual({ text: "Not set up", tone: "gone" });
+      expect(describeDevice(subject, entity("x.y", "unavailable"), NOW)).toEqual({ text: "Unavailable", tone: "gone" });
+      expect(describeDevice(subject, entity("x.y", "unknown"), NOW)).toEqual({ text: "Unknown", tone: "gone" });
+      expect(describeDevice(subject, undefined, NOW)).toEqual({ text: "Not set up", tone: "gone" });
     },
   );
 });
 
-suite("controls", () => {
+describe("controls", () => {
   it("can command anything that is not unavailable or missing", () => {
     expect(canControl(entity("light.x", "off"))).toBe(true);
     // An optimistic device before its first command.
@@ -215,6 +292,7 @@ suite("controls", () => {
     const open = coverControl(entity("cover.x", "open", { current_position: 100, supported_features: 15 }));
     expect(open).toEqual({
       position: 100,
+      sliderPosition: 100,
       closed: false,
       fullyOpen: true,
       moving: false,
@@ -228,6 +306,9 @@ suite("controls", () => {
     // Open/close only, no position reported.
     const simple = coverControl(entity("cover.x", "open", { supported_features: 3 }));
     expect([simple.position, simple.fullyOpen]).toEqual([null, true]);
+    // Without a position the slider stands at the end the curtain is at.
+    expect(simple.sliderPosition).toBe(100);
+    expect(coverControl(entity("cover.x", "closed", { supported_features: 3 })).sliderPosition).toBe(0);
   });
 
   it("reads the AC, with Off first whatever order the unit reports", () => {
@@ -246,6 +327,16 @@ suite("controls", () => {
     expect(modeLabel("something_new")).toBe("Something new");
   });
 
+  it("shows the AC on the plan only while it runs", () => {
+    expect(climateBadge(entity("climate.x", "cool", { temperature: 24 }))).toEqual({ text: "Cool 24°", mode: "cool" });
+    expect(climateBadge(entity("climate.x", "fan_only"))).toEqual({ text: "Fan", mode: "fan_only" });
+    expect(climateBadge(entity("climate.x", "off", { temperature: 24 }))).toBeNull();
+    expect(climateBadge(entity("climate.x", "unavailable"))).toBeNull();
+    expect(climateBadge(undefined)).toBeNull();
+    expect(climateOn(entity("climate.x", "heat"))).toBe(true);
+    expect(climateOn(entity("climate.x", "off"))).toBe(false);
+  });
+
   it("steps the target temperature inside the unit's range", () => {
     const ac = climateControl(
       entity("climate.x", "cool", { temperature: 24, min_temp: 16, max_temp: 30, target_temp_step: 0.5 }),
@@ -260,19 +351,24 @@ suite("controls", () => {
   });
 });
 
-suite("plugs and routines", () => {
-  const washer: Device = { id: "switch.laundry_washer", kind: "plug", label: "Washer", power: "sensor.laundry_washer_power" };
+describe("plugs and routines", () => {
+  const washer: Device = {
+    id: "switch.laundry_washer",
+    kind: "plug",
+    label: "Washer",
+    power: "sensor.laundry_washer_power",
+  };
 
   it("shows a plug's watts while it is on", () => {
     const power = entity("sensor.laundry_washer_power", "451.6");
-    expect(describe(washer, entity(washer.id, "on"), NOW, power)).toEqual({ text: "On · 452 W", tone: "active" });
-    expect(describe(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "2.34"))).toEqual({
+    expect(describeDevice(washer, entity(washer.id, "on"), NOW, power)).toEqual({ text: "On · 452 W", tone: "active" });
+    expect(describeDevice(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "2.34"))).toEqual({
       text: "On · 2.3 W",
       tone: "active",
     });
-    expect(describe(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "unavailable")).text).toBe("On");
-    expect(describe(washer, entity(washer.id, "on"), NOW).text).toBe("On");
-    expect(describe(washer, entity(washer.id, "off"), NOW, power).text).toBe("Off");
+    expect(describeDevice(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "unavailable")).text).toBe("On");
+    expect(describeDevice(washer, entity(washer.id, "on"), NOW).text).toBe("On");
+    expect(describeDevice(washer, entity(washer.id, "off"), NOW, power).text).toBe("Off");
     expect(watts(undefined)).toBeNull();
   });
 

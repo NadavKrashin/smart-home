@@ -1,0 +1,54 @@
+// Lint and format for the app: `npm run lint` checks, `npm run format` fixes.
+// CI runs the check, so format before committing.
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!**/node_modules",
+      "!!test-results",
+      "!!playwright-report",
+      "!!e2e/.auth",
+      "!package-lock.json",
+      // The app icon: a picture file, not markup on a page.
+      "!public/**/*.svg"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // `value!` hides a missing check. Narrow the type or throw instead.
+        "noNonNullAssertion": "error",
+        // Off: styles.css is ordered by part of the screen, not by specificity,
+        // and the rule also reports selectors that set unrelated properties.
+        "noDescendingSpecificity": "off"
+      },
+      "nursery": {
+        // A promise nobody waits for loses its error. Await it, or write
+        // `void` in front to say the result is not needed here.
+        "noFloatingPromises": "error"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}

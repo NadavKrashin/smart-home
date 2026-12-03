@@ -3,10 +3,21 @@
 // shelter alert show as small marks.
 
 import { entities } from "../hass";
-import { type DoorMark, doorMarks, type Rect, type Room, rooms, SHELTER_ROOM } from "../home";
-import { css, degrees, roomFill, roomLight, tint } from "../model";
+import { ALERT_SENSOR, type DoorMark, doorMarks, type Rect, type Room, rooms, SHELTER_ROOM } from "../home";
+import { climateBadge, degrees, isGone, type RoomLight, roomFill, roomHalo, roomLabel, roomLight } from "../model";
 
+// The plan is drawn in centimetres (see home.ts), so these are centimetres too.
+/** Empty margin around the apartment. */
 const PAD = 36;
+/** How far a room's name moves up, and its temperature down, when it shows both. */
+const NAME_RISE = 20;
+const SUB_DROP = 24;
+/** The motion dot: its radius, and how far above the room's centre it sits. */
+const MOTION_RADIUS = 7;
+const MOTION_RISE = 42;
+/** How soft the glow around a lit room is. */
+const HALO_BLUR = 26;
+
 const all = rooms.flatMap((room) => room.rects);
 const minX = Math.min(...all.map((rect) => rect.x0)) - PAD;
 const minY = Math.min(...all.map((rect) => rect.y0)) - PAD;
@@ -36,7 +47,7 @@ function Door({ mark }: { mark: DoorMark }) {
       class="door"
       data-door={mark.id}
       data-open={open}
-      data-gone={!entity || entity.state === "unavailable"}
+      data-gone={isGone(entity)}
       x1={hx}
       y1={hy}
       x2={mark.end[0]}
@@ -46,9 +57,8 @@ function Door({ mark }: { mark: DoorMark }) {
   );
 }
 
-function RoomShape({ room, onSelect }: { room: Room; onSelect: (room: Room) => void }) {
+function RoomShape({ room, light, onSelect }: { room: Room; light: RoomLight; onSelect: (room: Room) => void }) {
   const states = entities.value;
-  const light = roomLight(room, states);
   const [x, y] = labelPoint(room);
   const interactive = hasDetails(room);
 
@@ -56,16 +66,15 @@ function RoomShape({ room, onSelect }: { room: Room; onSelect: (room: Room) => v
   const temperatureDevice = room.devices.find((device) => device.kind === "temperature");
   const temperature = temperatureDevice ? degrees(states[temperatureDevice.id]?.state) : null;
   const climateDevice = room.devices.find((device) => device.kind === "climate");
-  const climate = climateDevice ? states[climateDevice.id] : undefined;
-  const climateOn = climate !== undefined && !["off", "unavailable", "unknown"].includes(climate.state);
-  const alert = room.id === SHELTER_ROOM && states["sensor.oref_alert"]?.state === "alert";
+  const climate = climateBadge(climateDevice ? states[climateDevice.id] : undefined);
+  const alert = room.id === SHELTER_ROOM && states[ALERT_SENSOR]?.state === "alert";
 
   const select = () => onSelect(room);
   const handlers = interactive
     ? {
         role: "button" as const,
         tabIndex: 0,
-        "aria-label": `${room.name}, ${light.on ? `${light.on} lights on` : "lights off"}`,
+        "aria-label": roomLabel(room, light),
         onClick: select,
         onKeyDown: (event: KeyboardEvent) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -87,16 +96,18 @@ function RoomShape({ room, onSelect }: { room: Room; onSelect: (room: Room) => v
     >
       <path class="room-shape" d={outline(room)} style={{ fill: roomFill(light) }} />
       <g transform={room.vertical ? `rotate(-90 ${x} ${y})` : undefined}>
-        <text class="room-name" x={x} y={temperature ? y - 20 : y}>
+        <text class="room-name" x={x} y={temperature ? y - NAME_RISE : y}>
           {room.name}
         </text>
-        {motion && <circle class="motion" cx={x} cy={y - (temperature ? 62 : 42)} r={7} />}
+        {motion && (
+          <circle class="motion" cx={x} cy={y - MOTION_RISE - (temperature ? NAME_RISE : 0)} r={MOTION_RADIUS} />
+        )}
         {temperature && (
-          <text class="room-sub" x={x} y={y + 24}>
+          <text class="room-sub" x={x} y={y + SUB_DROP}>
             {temperature}
-            {climateOn && (
-              <tspan class="climate" data-mode={climate.state}>
-                {`  ${climate.state} ${degrees(climate.attributes.temperature) ?? ""}`}
+            {climate && (
+              <tspan class="climate" data-mode={climate.mode}>
+                {`  ${climate.text}`}
               </tspan>
             )}
           </text>
@@ -108,29 +119,24 @@ function RoomShape({ room, onSelect }: { room: Room; onSelect: (room: Room) => v
 
 export function FloorPlan({ onSelect }: { onSelect: (room: Room) => void }) {
   const states = entities.value;
+  const lit = rooms.map((room) => ({ room, light: roomLight(room, states) }));
   return (
+    // biome-ignore lint/a11y/useSemanticElements: an SVG cannot be a fieldset; the role groups the rooms under one name
     <svg class="plan" viewBox={`${minX} ${minY} ${width} ${height}`} role="group" aria-label="Floor plan">
       <defs>
         <filter id="halo" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="26" />
+          <feGaussianBlur stdDeviation={HALO_BLUR} />
         </filter>
       </defs>
       {/* Soft light spilling around lit rooms, drawn underneath them. */}
+      {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a <g> without tabindex cannot take focus; the rule is mistaken here */}
       <g filter="url(#halo)" aria-hidden="true">
-        {rooms.map((room) => {
-          const light = roomLight(room, states);
-          return (
-            <path
-              key={room.id}
-              class="halo"
-              d={outline(room)}
-              style={{ fill: css(tint(light.kelvin)), opacity: light.on ? 0.18 + 0.3 * light.level : 0 }}
-            />
-          );
-        })}
+        {lit.map(({ room, light }) => (
+          <path key={room.id} class="halo" d={outline(room)} style={roomHalo(light)} />
+        ))}
       </g>
-      {rooms.map((room) => (
-        <RoomShape key={room.id} room={room} onSelect={onSelect} />
+      {lit.map(({ room, light }) => (
+        <RoomShape key={room.id} room={room} light={light} onSelect={onSelect} />
       ))}
       {doorMarks.map((mark) => (
         <Door key={mark.id} mark={mark} />

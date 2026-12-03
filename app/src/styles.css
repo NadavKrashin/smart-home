@@ -1,17 +1,55 @@
-/* Calm, dark, matte. Warm white is the only accent (plan.md section 1). */
+/* Calm, dark, matte. Warm white is the only accent (plan.md section 1).
+ *
+ * Contents: tokens, base, shared pieces (buttons, notice, motion), frame,
+ * floor plan, status list and room sheet, controls, scenes, routines, sign in.
+ *
+ * Breakpoints (media queries cannot read custom properties, so they are
+ * written out where they are used):
+ *   480px                   narrow phone: the tabs get their own line
+ *   620px                   the scene grid gets wider columns
+ *   860px and landscape     "wide": iPad on its side or a desktop. Plan beside
+ *                           the facts, the room sheet as a side panel, the
+ *                           routines in two columns.
+ */
 
 :root {
+  /* Surfaces, darkest to lightest. --room is also ROOM_DARK in model.ts. */
+  --well: #101112;
   --bg: #0f1011;
-  --room: #1b1c1e;
   --room-quiet: #151617;
+  --surface: #17181a;
+  --room: #1b1c1e;
+  --raised: #232427;
   --line: #26272a;
+  --control: #2a2b2e;
+  --control-fill: #3a3b3f;
+
+  /* Text, brightest to quietest. */
   --text: #dcd8cf;
   --muted: #8f8b83;
   --faint: #5f5d58;
+
+  /* Accents. */
   --warm: #e2a85f;
+  --warm-knob: #f1dcbd;
   --cool: #86aebf;
+  --ok: #8fae8b;
   --alert: #dd6b55;
+
+  /* A control that cannot be used; facts that may be out of date. */
+  --disabled: 0.4;
+  --stale: 0.55;
+  --waiting: 0.45;
+
+  /* Motion: light changes are slow, controls answer quickly. */
   --ease: 700ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  --quick: 200ms;
+  --move: 250ms;
+  --settle: 300ms;
+  --out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* The smallest comfortable tap target (Apple's guideline). */
+  --tap: 44px;
 
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
@@ -49,9 +87,147 @@ button {
   color: inherit;
 }
 
+/* No double-tap zoom on things that are tapped quickly and repeatedly. */
+button,
+a {
+  touch-action: manipulation;
+}
+
+button:disabled,
+input:disabled {
+  cursor: default;
+}
+
 :focus-visible {
   outline: 2px solid var(--warm);
   outline-offset: 3px;
+}
+
+/* --- Shared pieces --------------------------------------------------------- */
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Small controls keep their size but can be hit like a 44px one: the tap
+   area reaches past the visible edge. `--reach-y` / `--reach-x` say how far. */
+.tabs a,
+.quiet-button,
+.action,
+.toggle,
+.segmented button,
+.stepper button,
+.scene-row .scene {
+  position: relative;
+}
+
+.tabs a::after,
+.quiet-button::after,
+.action::after,
+.toggle::after,
+.segmented button::after,
+.stepper button::after,
+.scene-row .scene::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--reach-y, 0px)) calc(-1 * var(--reach-x, 0px));
+}
+
+/* A text button that does not ask for attention: "Close", "Sign out". */
+.quiet-button {
+  --reach-y: 5px;
+  --reach-x: 6px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+/* The small uppercase heading over a list. */
+.sheet h3,
+.routine-group h2 {
+  color: var(--faint);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* One line when an action could not be carried out. */
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  font-size: 0.9375rem;
+  transform: translateX(-50%);
+  animation: fade var(--quick) ease-out;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* Hover is for pointers: on a touch screen it would stick after a tap. */
+@media (hover: hover) {
+  .tabs a:hover {
+    color: var(--muted);
+  }
+
+  .quiet-button:hover {
+    color: var(--muted);
+  }
+
+  .action:hover:not(:disabled),
+  .stepper button:hover:not(:disabled),
+  .scene:hover:not(:disabled),
+  .primary-button:hover {
+    border-color: var(--faint);
+  }
+
+  .room[role="button"]:hover .room-shape {
+    stroke: var(--line);
+  }
+}
+
+/* "Reduce motion" must win over every rule below, whatever its specificity. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    /* biome-ignore lint/complexity/noImportantStyles: see above */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: see above */
+    transition: none !important;
+  }
 }
 
 /* --- Frame ----------------------------------------------------------------- */
@@ -87,18 +263,15 @@ button {
 }
 
 .tabs a {
+  --reach-y: 6px;
   padding: 6px 12px;
   border-radius: 999px;
   color: var(--faint);
   font-size: 0.9375rem;
   text-decoration: none;
   transition:
-    color 200ms,
-    background 200ms;
-}
-
-.tabs a:hover {
-  color: var(--muted);
+    color var(--quick),
+    background var(--quick);
 }
 
 .tabs a[aria-current="page"] {
@@ -152,7 +325,7 @@ button {
 }
 
 .link[data-status="online"]::before {
-  background: #8fae8b;
+  background: var(--ok);
 }
 
 .link[data-status="offline"] {
@@ -189,6 +362,24 @@ button {
   color: var(--text);
 }
 
+/* Every screen is one <main>. With the hub offline what it shows may be out
+   of date, so the whole screen steps back. */
+main {
+  transition: opacity var(--ease);
+}
+
+.app[data-status="offline"] main {
+  opacity: var(--stale);
+}
+
+.home-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
 .layout {
   flex: 1;
   display: flex;
@@ -197,7 +388,7 @@ button {
   min-height: 0;
 }
 
-/* Wall tablet and desktop: plan on the left, facts on the right. */
+/* Wide (iPad on its side, desktop): plan on the left, facts on the right. */
 @media (min-width: 860px) and (orientation: landscape) {
   .layout {
     flex-direction: row;
@@ -229,17 +420,9 @@ button {
   transition: opacity var(--ease);
 }
 
-/* Nothing loaded or hub offline: the plan steps back. */
-.app[data-loaded="false"] .plan,
-.app[data-status="offline"] .plan {
-  opacity: 0.45;
-}
-
-/* Stale facts are shown, but quieter. */
-.app[data-status="offline"] .status-list,
-.app[data-status="offline"] .scene-row,
-.app[data-status="offline"] .scene-grid {
-  opacity: 0.55;
+/* Nothing loaded yet: the plan steps back. (Offline, its whole screen does.) */
+.app[data-loaded="false"]:not([data-status="offline"]) .plan {
+  opacity: var(--waiting);
 }
 
 .room-shape,
@@ -257,7 +440,10 @@ button {
   paint-order: fill;
 }
 
+/* A room with no devices. Its fill is set inline like every room's (the
+   colour is computed), so only !important can replace it. */
 .room[data-quiet="true"] .room-shape {
+  /* biome-ignore lint/complexity/noImportantStyles: see above */
   fill: var(--room-quiet) !important;
 }
 
@@ -268,12 +454,6 @@ button {
 
 .room[role="button"]:focus-visible .room-shape {
   stroke: var(--warm);
-}
-
-@media (hover: hover) {
-  .room[role="button"]:hover .room-shape {
-    stroke: var(--line);
-  }
 }
 
 .room-name,
@@ -419,19 +599,6 @@ button {
   font-style: italic;
 }
 
-.quiet-button {
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  color: var(--faint);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.quiet-button:hover {
-  color: var(--muted);
-}
-
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -439,7 +606,7 @@ button {
   align-items: flex-end;
   justify-content: center;
   background: rgb(0 0 0 / 0.5);
-  animation: fade 200ms ease-out;
+  animation: fade var(--quick) ease-out;
 }
 
 .sheet {
@@ -447,12 +614,14 @@ button {
   max-width: 520px;
   max-height: 82dvh;
   overflow-y: auto;
+  /* Scrolling to the end of the sheet must not start scrolling the page behind it. */
+  overscroll-behavior: contain;
   padding: 20px 24px calc(env(safe-area-inset-bottom) + 28px);
   border-radius: 20px 20px 0 0;
-  background: #17181a;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-bottom: 0;
-  animation: rise 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: rise var(--move) var(--out);
 }
 
 @media (min-width: 860px) and (orientation: landscape) {
@@ -496,27 +665,15 @@ button {
   margin-top: 20px;
 }
 
-.sheet h3 {
-  color: var(--faint);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .sheet ul {
   list-style: none;
 }
 
 /* --- Controls -------------------------------------------------------------- */
 
-button:disabled,
-input:disabled {
-  cursor: default;
-}
-
 /* A small text button: "All off", "Open", "Close". */
 .action {
+  --reach-y: 6px;
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -525,16 +682,12 @@ input:disabled {
   font-size: 0.8125rem;
   cursor: pointer;
   transition:
-    border-color 200ms,
-    opacity 200ms;
-}
-
-.action:hover:not(:disabled) {
-  border-color: var(--faint);
+    border-color var(--quick),
+    opacity var(--quick);
 }
 
 .action:disabled {
-  opacity: 0.35;
+  opacity: var(--disabled);
 }
 
 .row-actions {
@@ -544,17 +697,18 @@ input:disabled {
 }
 
 .toggle {
+  --reach-y: 7px;
   flex: none;
   width: 48px;
   height: 30px;
   padding: 3px;
   border: 0;
   border-radius: 999px;
-  background: #2a2b2e;
+  background: var(--control);
   cursor: pointer;
   transition:
-    background 250ms,
-    opacity 200ms;
+    background var(--move),
+    opacity var(--quick);
 }
 
 .toggle-knob {
@@ -564,21 +718,21 @@ input:disabled {
   border-radius: 50%;
   background: var(--muted);
   transition:
-    transform 250ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    background 250ms;
+    transform var(--move) var(--out),
+    background var(--move);
 }
 
 .toggle[aria-checked="true"] {
-  background: color-mix(in srgb, var(--warm) 38%, #2a2b2e);
+  background: color-mix(in srgb, var(--warm) 38%, var(--control));
 }
 
 .toggle[aria-checked="true"] .toggle-knob {
   transform: translateX(18px);
-  background: #f1dcbd;
+  background: var(--warm-knob);
 }
 
 .toggle:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled);
 }
 
 /* Sliders are matte bars that fill up, not a thin line with a knob. */
@@ -595,29 +749,38 @@ input:disabled {
   font-size: 0.8125rem;
 }
 
+/* The bar is 30px high; the input is 44px so it can be grabbed. The extra is
+   a transparent border above and below (the background stops at its inner
+   edge), and the negative margin keeps the row as tall as the bar. The radius
+   is written for the outer box so that the bar's own corners come out at 9px. */
 .slider input {
-  --track: #232427;
-  --filled: color-mix(in srgb, var(--warm) 46%, #232427);
+  --bar: 30px;
+  --grip: calc((var(--tap) - var(--bar)) / 2);
+  --filled: color-mix(in srgb, var(--warm) 46%, var(--raised));
   flex: 1;
   min-width: 0;
-  height: 30px;
-  margin: 0;
-  border-radius: 9px;
-  background: linear-gradient(to right, var(--filled) var(--fill), var(--track) var(--fill));
+  height: var(--tap);
+  margin: calc(-1 * var(--grip)) 0;
+  border: solid transparent;
+  border-width: var(--grip) 0;
+  border-radius: 9px / calc(9px + var(--grip));
+  background: linear-gradient(to right, var(--filled) var(--fill), var(--raised) var(--fill)) padding-box;
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
   touch-action: pan-y;
-  transition: opacity 200ms;
+  transition: opacity var(--quick);
 }
 
 .slider[data-kind="position"] input {
-  --filled: #3a3b3f;
+  --filled: var(--control-fill);
 }
 
-/* Warmth shows its whole range: amber on the left, neutral white on the right. */
+/* Warmth shows its whole range: amber on the left, neutral white on the right.
+   The colours are TINT_STOPS in model.ts (styles.test.ts keeps them equal). */
 .slider[data-kind="warmth"] input {
-  background: linear-gradient(to right, rgb(226 150 78 / 0.55), rgb(236 208 164 / 0.5) 45%, rgb(226 230 236 / 0.45));
+  background: linear-gradient(to right, rgb(226 150 78 / 0.55), rgb(236 208 164 / 0.5) 45%, rgb(226 230 236 / 0.45))
+    padding-box;
 }
 
 .slider input::-webkit-slider-thumb {
@@ -643,7 +806,7 @@ input:disabled {
 }
 
 .slider input:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled);
 }
 
 .row-controls {
@@ -658,10 +821,11 @@ input:disabled {
   display: inline-flex;
   padding: 3px;
   border-radius: 11px;
-  background: #101112;
+  background: var(--well);
 }
 
 .segmented button {
+  --reach-y: 5px;
   min-width: 56px;
   padding: 7px 14px;
   border: 0;
@@ -671,17 +835,17 @@ input:disabled {
   font-size: 0.875rem;
   cursor: pointer;
   transition:
-    background 200ms,
-    color 200ms;
+    background var(--quick),
+    color var(--quick);
 }
 
 .segmented button[aria-checked="true"] {
-  background: #2a2b2e;
+  background: var(--control);
   color: var(--text);
 }
 
 .segmented button:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled);
 }
 
 .stepper {
@@ -691,6 +855,8 @@ input:disabled {
 }
 
 .stepper button {
+  --reach-y: 3px;
+  --reach-x: 3px;
   width: 38px;
   height: 38px;
   border: 1px solid var(--line);
@@ -700,16 +866,12 @@ input:disabled {
   line-height: 1;
   cursor: pointer;
   transition:
-    border-color 200ms,
-    opacity 200ms;
-}
-
-.stepper button:hover:not(:disabled) {
-  border-color: var(--faint);
+    border-color var(--quick),
+    opacity var(--quick);
 }
 
 .stepper button:disabled {
-  opacity: 0.3;
+  opacity: var(--disabled);
 }
 
 .stepper output {
@@ -727,13 +889,9 @@ input:disabled {
   color: var(--text);
   cursor: pointer;
   transition:
-    border-color 300ms,
-    background 300ms,
-    opacity 200ms;
-}
-
-.scene:hover:not(:disabled) {
-  border-color: var(--faint);
+    border-color var(--settle),
+    background var(--settle),
+    opacity var(--quick);
 }
 
 /* Just started, still running, or (Guest mode) switched on. */
@@ -743,7 +901,7 @@ input:disabled {
 }
 
 .scene:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled);
 }
 
 .scene-state {
@@ -763,7 +921,6 @@ input:disabled {
   padding: 2px 20px;
   overflow-x: auto;
   scrollbar-width: none;
-  transition: opacity var(--ease);
 }
 
 .scene-row::-webkit-scrollbar {
@@ -771,6 +928,7 @@ input:disabled {
 }
 
 .scene-row .scene {
+  --reach-y: 1px;
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
@@ -782,6 +940,7 @@ input:disabled {
   white-space: nowrap;
 }
 
+/* Wide enough to wrap, whichever way the screen is turned. */
 @media (min-width: 860px) {
   .scene-row {
     flex-wrap: wrap;
@@ -800,7 +959,6 @@ input:disabled {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
   gap: 12px;
-  transition: opacity var(--ease);
 }
 
 .scene-grid .scene {
@@ -852,11 +1010,6 @@ input:disabled {
 
 .routine-group h2 {
   margin-bottom: 4px;
-  color: var(--faint);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .routine-group ul {
@@ -880,7 +1033,7 @@ input:disabled {
 }
 
 .routine-name {
-  font-size: 0.9875rem;
+  font-size: 0.9375rem;
 }
 
 .routine-does {
@@ -922,10 +1075,11 @@ input:disabled {
 
 .time-input {
   flex: none;
+  min-height: var(--tap);
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #17181a;
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 1.0625rem;
@@ -934,48 +1088,7 @@ input:disabled {
 }
 
 .time-input:disabled {
-  opacity: 0.4;
-}
-
-.app[data-status="offline"] .routines-screen {
-  opacity: 0.55;
-}
-
-/* One line when an action could not be carried out. */
-.notice {
-  position: fixed;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 20px);
-  z-index: 2;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  padding: 12px 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #232427;
-  font-size: 0.9375rem;
-  transform: translateX(-50%);
-  animation: fade 200ms ease-out;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes rise {
-  from {
-    transform: translateY(24px);
-    opacity: 0;
-  }
-}
-
-@keyframes slide {
-  from {
-    transform: translateX(24px);
-    opacity: 0;
-  }
+  opacity: var(--disabled);
 }
 
 /* --- Sign in --------------------------------------------------------------- */
@@ -1008,15 +1121,4 @@ input:disabled {
   border-radius: 999px;
   background: var(--room);
   cursor: pointer;
-}
-
-.primary-button:hover {
-  border-color: var(--faint);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
 }

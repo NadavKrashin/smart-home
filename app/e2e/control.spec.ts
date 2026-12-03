@@ -2,30 +2,29 @@
 // the app. Every test checks the result in Home Assistant itself (`state`),
 // not only on screen.
 
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { call, helper, rest, state } from "./bench";
+import { expect, test } from "@playwright/test";
+import { scenes } from "../src/home";
+import { call, helper, hubSwitch, is, openRoom, ready, rest, roomOnPlan, state, statusRow } from "./bench";
 
-const brightness = async (id: string) => (await state(id)).attributes.brightness;
-const kelvin = async (id: string) => (await state(id)).attributes.color_temp_kelvin;
-const is = async (id: string) => (await state(id)).state;
+const attribute = (name: string) => async (id: string) => (await state(id)).attributes[name];
+const brightness = attribute("brightness");
+const kelvin = attribute("color_temp_kelvin");
+const position = attribute("current_position");
+const target = attribute("temperature");
 
-async function openRoom(page: Page, id: string, name: string) {
-  await page.locator(`[data-room="${id}"]`).click();
-  const sheet = page.getByRole("dialog", { name });
-  await expect(sheet).toBeVisible();
-  return sheet;
-}
+/** Scenes that are started (buttons), as opposed to the one that is a switch. */
+const started = scenes.filter((scene) => !scene.toggle);
 
 test.beforeEach(async ({ page }) => {
   await rest();
   await page.goto("index.html");
-  await expect(page.locator(".link")).toHaveText("Live");
+  await ready(page);
 });
 
 test.afterAll(rest);
 
 test("a light is switched, dimmed and warmed from its room", async ({ page }) => {
-  const sheet = await openRoom(page, "dining", "Dining");
+  const sheet = await openRoom(page, "dining");
   const row = sheet.locator('[data-entity="light.dining_pendant"]');
   const toggle = sheet.getByRole("switch", { name: "Pendant" });
 
@@ -36,13 +35,13 @@ test("a light is switched, dimmed and warmed from its room", async ({ page }) =>
   await toggle.click();
   await expect.poll(() => is("light.dining_pendant")).toBe("on");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('[data-room="dining"]')).toHaveAttribute("data-lit", "true");
+  await expect(page.locator(roomOnPlan("dining"))).toHaveAttribute("data-lit", "true");
 
-  await row.getByRole("slider", { name: "Brightness" }).fill("40");
+  await row.getByRole("slider", { name: "Pendant brightness" }).fill("40");
   await expect.poll(() => brightness("light.dining_pendant")).toBe(102);
   await expect(row).toContainText("40%");
 
-  await row.getByRole("slider", { name: "Warmth" }).fill("3000");
+  await row.getByRole("slider", { name: "Pendant warmth" }).fill("3000");
   await expect.poll(() => kelvin("light.dining_pendant")).toBe(3000);
   await expect(row).toContainText("3000K");
 
@@ -53,8 +52,8 @@ test("a light is switched, dimmed and warmed from its room", async ({ page }) =>
 
 test("a slider follows a change made elsewhere", async ({ page }) => {
   await call("light.turn_on", "light.dining_pendant", { brightness_pct: 20, color_temp_kelvin: 2700 });
-  const sheet = await openRoom(page, "dining", "Dining");
-  const slider = sheet.getByRole("slider", { name: "Brightness" });
+  const sheet = await openRoom(page, "dining");
+  const slider = sheet.getByRole("slider", { name: "Pendant brightness" });
   await expect(slider).toHaveValue("20");
 
   await call("light.turn_on", "light.dining_pendant", { brightness_pct: 80 });
@@ -63,7 +62,7 @@ test("a slider follows a change made elsewhere", async ({ page }) => {
 
 test("All off switches a room's lights together", async ({ page }) => {
   await call("light.turn_on", ["light.living_arc_lamp", "light.govee_floor_lamp"], { brightness_pct: 50 });
-  const sheet = await openRoom(page, "living", "Living");
+  const sheet = await openRoom(page, "living");
 
   await sheet.getByRole("button", { name: "All off" }).click();
   await expect.poll(() => is("light.living_arc_lamp")).toBe("off");
@@ -75,7 +74,7 @@ test("All off switches a room's lights together", async ({ page }) => {
 });
 
 test("curtains close, open and stop part way", async ({ page }) => {
-  const sheet = await openRoom(page, "living", "Living");
+  const sheet = await openRoom(page, "living");
   const left = sheet.locator('[data-entity="cover.living_curtain_left"]');
 
   await expect(left.getByRole("button", { name: "Open" })).toBeDisabled();
@@ -84,8 +83,8 @@ test("curtains close, open and stop part way", async ({ page }) => {
   await expect(left).toContainText("Closed");
   await expect(left.getByRole("button", { name: "Close" })).toBeDisabled();
 
-  await left.getByRole("slider", { name: "Position" }).fill("50");
-  await expect.poll(async () => (await state("cover.living_curtain_left")).attributes.current_position).toBe(50);
+  await left.getByRole("slider", { name: /position$/ }).fill("50");
+  await expect.poll(() => position("cover.living_curtain_left")).toBe(50);
   await expect(left).toContainText("Open 50%");
 
   await sheet.getByRole("button", { name: "Close all" }).click();
@@ -97,7 +96,7 @@ test("curtains close, open and stop part way", async ({ page }) => {
 });
 
 test("the AC changes mode and temperature", async ({ page }) => {
-  const sheet = await openRoom(page, "living", "Living");
+  const sheet = await openRoom(page, "living");
   const warmer = sheet.getByRole("button", { name: "Warmer" });
   const cooler = sheet.getByRole("button", { name: "Cooler" });
 
@@ -109,23 +108,24 @@ test("the AC changes mode and temperature", async ({ page }) => {
   await expect.poll(() => is("climate.living_ac")).toBe("cool");
   await expect(sheet.getByRole("radio", { name: "Cool" })).toHaveAttribute("aria-checked", "true");
 
-  // Three quick taps are one change of three degrees, not three races.
+  // Three quick taps are one change of three degrees: the number follows the
+  // taps at once, and one command goes out when they stop.
   await cooler.click();
   await cooler.click();
   await cooler.click();
-  await expect(sheet.getByRole("group", { name: "Air conditioner temperature" })).toContainText("21°");
-  await expect.poll(async () => (await state("climate.living_ac")).attributes.temperature).toBe(21);
-  await expect(page.locator('.status-row[data-entity="climate.living_ac"]')).toContainText("Cool to 21°");
+  await expect(sheet.getByRole("group", { name: /temperature$/ })).toContainText("21°");
+  await expect.poll(() => target("climate.living_ac")).toBe(21);
+  await expect(page.locator(statusRow("climate.living_ac"))).toContainText("Cool to 21°");
 
   await warmer.click();
-  await expect.poll(async () => (await state("climate.living_ac")).attributes.temperature).toBe(22);
+  await expect.poll(() => target("climate.living_ac")).toBe(22);
 
   await sheet.getByRole("radio", { name: "Off" }).click();
   await expect.poll(() => is("climate.living_ac")).toBe("off");
 });
 
 test("a plug is switched from its room", async ({ page }) => {
-  const sheet = await openRoom(page, "office", "Office");
+  const sheet = await openRoom(page, "office");
   const plug = sheet.getByRole("switch", { name: "Desk plug" });
 
   await plug.click();
@@ -137,7 +137,7 @@ test("a plug is switched from its room", async ({ page }) => {
 });
 
 test("a bulb switched off at the wall shows as unavailable and can't be changed", async ({ page }) => {
-  const sheet = await openRoom(page, "living", "Living");
+  const sheet = await openRoom(page, "living");
   const lamp = sheet.getByRole("switch", { name: "Arc lamp", exact: true });
   await expect(lamp).toBeEnabled();
 
@@ -150,7 +150,7 @@ test("a bulb switched off at the wall shows as unavailable and can't be changed"
 });
 
 test("the master bedroom curtain is in its room", async ({ page }) => {
-  const sheet = await openRoom(page, "master", "Master");
+  const sheet = await openRoom(page, "master");
   await sheet.getByRole("button", { name: "Close" }).last().click();
   await expect.poll(() => is("cover.master_curtain")).toBe("closed");
   await sheet.getByRole("button", { name: "Open" }).click();
@@ -159,23 +159,25 @@ test("the master bedroom curtain is in its room", async ({ page }) => {
 
 test("a scene button on the Home screen runs the scene", async ({ page }) => {
   const row = page.getByRole("group", { name: "Scenes" });
-  await expect(row.getByRole("button")).toHaveCount(8);
+  await expect(row.getByRole("button")).toHaveCount(started.length);
   await expect(row.getByRole("switch", { name: "Guest mode" })).toBeVisible();
+  // The row has no room for what a scene does, but a screen reader gets it.
+  await expect(row.getByRole("button", { name: "Dinner" })).toHaveAccessibleDescription(/Dining pendant 40%/);
 
   await row.getByRole("button", { name: "Dinner" }).click();
   await expect(row.getByRole("button", { name: "Dinner" })).toHaveAttribute("data-active", "true");
   await expect.poll(() => brightness("light.dining_pendant")).toBe(102);
   await expect.poll(() => is("light.living_arc_lamp")).toBe("on");
-  await expect(page.locator('[data-room="dining"]')).toHaveAttribute("data-lit", "true");
+  await expect(page.locator(roomOnPlan("dining"))).toHaveAttribute("data-lit", "true");
   // The highlight is an acknowledgement, not a mode: it fades.
   await expect(row.getByRole("button", { name: "Dinner" })).toHaveAttribute("data-active", "false");
 });
 
-test("the Scenes screen has the nine scenes; Guest mode pauses Away", async ({ page }) => {
+test("the Scenes screen has every scene; Guest mode pauses Away", async ({ page }) => {
   await page.getByRole("link", { name: "Scenes" }).click();
   await expect(page).toHaveURL(/#scenes$/);
   const grid = page.getByRole("group", { name: "Scenes" });
-  await expect(grid.locator(".scene")).toHaveCount(9);
+  await expect(grid.locator(".scene")).toHaveCount(scenes.length);
   await expect(page.getByRole("group", { name: "Floor plan" })).toHaveCount(0);
 
   await grid.getByRole("button", { name: "Movie" }).click();
@@ -197,38 +199,24 @@ test("the Scenes screen has the nine scenes; Guest mode pauses Away", async ({ p
 
   // The screen is part of the address: a reload stays here, Back goes home.
   await page.reload();
-  await expect(grid.locator(".scene")).toHaveCount(9);
+  await expect(grid.locator(".scene")).toHaveCount(scenes.length);
   await page.goBack();
   await expect(page.getByRole("group", { name: "Floor plan" })).toBeVisible();
 });
 
 test("nothing can be changed while the hub is offline", async ({ page }) => {
-  // The hub goes away and stays away: open sockets are cut, new ones refused.
-  let hubUp = true;
-  const open = new Set<WebSocketRoute>();
-  await page.routeWebSocket(/\/api\/websocket/, (socket) => {
-    if (!hubUp) {
-      void socket.close();
-      return;
-    }
-    socket.connectToServer();
-    open.add(socket);
-  });
-  await page.reload();
-  await expect(page.locator(".link")).toHaveText("Live");
-  const sheet = await openRoom(page, "dining", "Dining");
+  const hub = await hubSwitch(page);
+  const sheet = await openRoom(page, "dining");
   await expect(sheet.getByRole("switch", { name: "Pendant" })).toBeEnabled();
 
-  hubUp = false;
-  for (const socket of open) await socket.close();
-  await expect(page.locator(".link")).toHaveText("Offline");
+  await hub.down();
   await expect(sheet.getByRole("switch", { name: "Pendant" })).toBeDisabled();
   await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
   await expect(page.getByRole("button", { name: "Dinner" })).toBeDisabled();
 
   // Back: the controls work again without a reload.
-  hubUp = true;
-  await expect(page.locator(".link")).toHaveText("Live");
+  await hub.up();
   await page.getByRole("button", { name: "Dinner" }).click();
   await expect.poll(() => is("light.dining_pendant")).toBe("on");
 });
@@ -251,8 +239,8 @@ test("a failed action says so in one line and changes nothing", async ({ page })
     });
   });
   await page.reload();
-  await expect(page.locator(".link")).toHaveText("Live");
-  const sheet = await openRoom(page, "dining", "Dining");
+  await ready(page);
+  const sheet = await openRoom(page, "dining");
   const toggle = sheet.getByRole("switch", { name: "Pendant" });
 
   await toggle.click();

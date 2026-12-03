@@ -1,29 +1,26 @@
-// The Routines screen: the wake time, the Guest and Holiday switches, and
-// every automation as a switch with one line saying what it does.
+// The Routines screen: the wake time and the mode switches on top, then every
+// routine as a switch with one line saying what it does, grouped by place, with
+// the times those routines use under them. What is listed is in home.ts.
 
-import { useEffect, useState } from "preact/hooks";
-import { call, entities, now, status } from "../hass";
-import { GUEST_MODE, HOLIDAY_MODE, type Routine, routineGroups, type TimeSetting, times, WAKE_TIME } from "../home";
-import { canControl, lastRan, timeValue } from "../model";
-import { Toggle } from "./controls";
+import { call, entities, now, setOn, usable } from "../hass";
+import { type Mode, modes, type Routine, routineGroups, type TimeSetting, wakeTime } from "../home";
+import { lastRan, timeValue } from "../model";
+import { Toggle, useDraft } from "./controls";
 
-const online = () => status.value === "online";
+/**
+ * A time is saved once the picker has been still for a moment, not on every
+ * step of a scroll wheel.
+ */
+const TIME_DRAFT = { wait: 600, leading: false } as const;
 
 function TimeRow({ setting }: { setting: TimeSetting }) {
   const entity = entities.value[setting.id];
   const actual = timeValue(entity?.state);
-  // While the picker is open the user's choice wins; Home Assistant's value
-  // comes back once it has been saved.
-  const [draft, setDraft] = useState<string | null>(null);
-  useEffect(() => setDraft(null), [actual]);
-
-  const save = (value: string) => {
-    if (!value || value === actual) return;
-    setDraft(value);
-    void call("input_datetime.set_datetime", setting.id, { time: `${value}:00` }).then((ok) => {
-      if (!ok) setDraft(null);
-    });
-  };
+  const [shown, set] = useDraft<string>(
+    actual,
+    (value) => call("input_datetime.set_datetime", setting.id, { time: `${value}:00` }),
+    TIME_DRAFT,
+  );
 
   const inputId = setting.id.replace(".", "-");
   return (
@@ -37,29 +34,28 @@ function TimeRow({ setting }: { setting: TimeSetting }) {
         class="time-input"
         type="time"
         step={60}
-        value={draft ?? actual ?? ""}
-        disabled={!online() || !canControl(entity)}
-        onChange={(event) => save(event.currentTarget.value)}
+        value={shown ?? ""}
+        disabled={!usable(entity)}
+        onChange={(event) => {
+          // An emptied picker is not a time.
+          const value = event.currentTarget.value;
+          if (value) set(value);
+        }}
       />
     </li>
   );
 }
 
-function Switch({ id, name, does }: { id: string; name: string; does: string }) {
-  const entity = entities.value[id];
+function ModeRow({ mode }: { mode: Mode }) {
+  const entity = entities.value[mode.id];
   const on = entity?.state === "on";
   return (
-    <li class="routine" data-entity={id} data-on={on}>
+    <li class="routine" data-entity={mode.id} data-on={on}>
       <div class="routine-text">
-        <span class="routine-name">{name}</span>
-        <span class="routine-does">{does}</span>
+        <span class="routine-name">{mode.name}</span>
+        <span class="routine-does">{mode.does}</span>
       </div>
-      <Toggle
-        on={on}
-        label={name}
-        disabled={!online() || !canControl(entity)}
-        onChange={(value) => void call(value ? "input_boolean.turn_on" : "input_boolean.turn_off", id)}
-      />
+      <Toggle on={on} label={mode.name} disabled={!usable(entity)} onChange={(value) => void setOn(mode.id, value)} />
     </li>
   );
 }
@@ -67,24 +63,24 @@ function Switch({ id, name, does }: { id: string; name: string; does: string }) 
 function RoutineRow({ routine }: { routine: Routine }) {
   const entity = entities.value[routine.id];
   const on = entity?.state === "on";
-  const missing = !canControl(entity);
+  const canSwitch = usable(entity);
 
   const change = (value: boolean) => {
     if (!value && routine.safety) {
       const sure = window.confirm(`Turn off "${routine.name}"? It is a safety routine.`);
       if (!sure) return;
     }
-    void call(value ? "automation.turn_on" : "automation.turn_off", routine.id);
+    void setOn(routine.id, value);
   };
 
   return (
-    <li class="routine" data-entity={routine.id} data-on={on} data-gone={missing}>
+    <li class="routine" data-entity={routine.id} data-on={on}>
       <div class="routine-text">
         <span class="routine-name">{routine.name}</span>
         <span class="routine-does">{routine.does}</span>
-        <span class="routine-last">{missing ? "Not set up" : lastRan(entity, now.value)}</span>
+        <span class="routine-last">{entity ? lastRan(entity, now.value) : "Not set up"}</span>
       </div>
-      <Toggle on={on} label={routine.name} disabled={!online() || missing} onChange={change} />
+      <Toggle on={on} label={routine.name} disabled={!canSwitch} onChange={change} />
     </li>
   );
 }
@@ -94,9 +90,10 @@ export function Routines() {
     <main class="routines-screen">
       <section class="routine-group" aria-label="Settings">
         <ul>
-          <TimeRow setting={times.find((time) => time.id === WAKE_TIME)!} />
-          <Switch id={GUEST_MODE} name="Guest mode" does="Someone else is home: Away does nothing and the vacuum waits" />
-          <Switch id={HOLIDAY_MODE} name="Holiday mode" does="Away for days: lamps come on in the evenings" />
+          <TimeRow setting={wakeTime} />
+          {modes.map((mode) => (
+            <ModeRow key={mode.id} mode={mode} />
+          ))}
         </ul>
       </section>
       {routineGroups.map((group) => (

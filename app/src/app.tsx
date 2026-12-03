@@ -1,25 +1,57 @@
+// The frame around every screen: title, tabs, connection state, banners and
+// the one-line notice. Which screen shows is part of the address.
+
 import { signal } from "@preact/signals";
+import type { FunctionComponent } from "preact";
 import { useCallback, useState } from "preact/hooks";
 import { FloorPlan } from "./components/FloorPlan";
 import { RoomSheet } from "./components/RoomSheet";
 import { Routines } from "./components/Routines";
-import { SceneGrid, SceneRow } from "./components/Scenes";
+import { SceneRow, ScenesScreen } from "./components/Scenes";
 import { StatusList } from "./components/StatusList";
 import { entities, loaded, notice, signIn, signOut, status } from "./hass";
-import { type Room, rooms } from "./home";
-import { degrees, lightsOn } from "./model";
+import { ALERT_SENSOR, HOME_TEMPERATURE, type Room, rooms } from "./home";
+import { connectionLabel, homeSummary, lightsOn } from "./model";
 
-// Which screen is showing lives in the address (#scenes), so the browser's
+function Home() {
+  const [selected, setSelected] = useState<Room | null>(null);
+  const close = useCallback(() => setSelected(null), []);
+  return (
+    <>
+      <main class="home-screen">
+        <SceneRow />
+        <div class="layout">
+          <FloorPlan onSelect={setSelected} />
+          <aside class="side">
+            <StatusList />
+            <button class="quiet-button" type="button" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </aside>
+        </div>
+      </main>
+      {selected && <RoomSheet room={selected} onClose={close} />}
+    </>
+  );
+}
+
+// A screen is one entry here: a tab in the header and a component that owns
+// its <main>. The current one lives in the address (#scenes), so the browser's
 // back button and a reload both do what you expect.
-const SCREENS = [
-  { id: "home", name: "Home" },
-  { id: "scenes", name: "Scenes" },
-  { id: "routines", name: "Routines" },
-] as const;
-type ScreenId = (typeof SCREENS)[number]["id"];
+interface ScreenEntry {
+  id: string;
+  name: string;
+  Screen: FunctionComponent;
+}
+const HOME: ScreenEntry = { id: "home", name: "Home", Screen: Home };
+const SCREENS: readonly ScreenEntry[] = [
+  HOME,
+  { id: "scenes", name: "Scenes", Screen: ScenesScreen },
+  { id: "routines", name: "Routines", Screen: Routines },
+];
 
-const readScreen = (): ScreenId => SCREENS.find((s) => `#${s.id}` === location.hash)?.id ?? "home";
-const screen = signal<ScreenId>(readScreen());
+const readScreen = () => SCREENS.find((candidate) => `#${candidate.id}` === location.hash) ?? HOME;
+const screen = signal(readScreen());
 window.addEventListener("hashchange", () => {
   screen.value = readScreen();
 });
@@ -40,14 +72,11 @@ function SignIn() {
 function Summary() {
   if (!loaded.value) return <p class="summary">{status.value === "offline" ? "No data yet" : "Connecting…"}</p>;
   const states = entities.value;
-  const count = lightsOn(rooms, states);
-  const lights = count === 0 ? "All lights off" : count === 1 ? "1 light on" : `${count} lights on`;
-  const temperature = degrees(states["sensor.living_temperature"]?.state);
-  return <p class="summary">{temperature ? `${lights} · ${temperature} inside` : lights}</p>;
+  return <p class="summary">{homeSummary(lightsOn(rooms, states), states[HOME_TEMPERATURE])}</p>;
 }
 
 function Banners() {
-  const alert = entities.value["sensor.oref_alert"]?.state;
+  const alert = entities.value[ALERT_SENSOR]?.state;
   return (
     <>
       {status.value === "offline" && (
@@ -70,27 +99,8 @@ function Banners() {
   );
 }
 
-function Home() {
-  const [selected, setSelected] = useState<Room | null>(null);
-  const close = useCallback(() => setSelected(null), []);
-  return (
-    <>
-      <SceneRow />
-      <main class="layout">
-        <FloorPlan onSelect={setSelected} />
-        <aside class="side">
-          <StatusList />
-          <button class="quiet-button" type="button" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </aside>
-      </main>
-      {selected && <RoomSheet room={selected} onClose={close} />}
-    </>
-  );
-}
-
 function Dashboard() {
+  const { Screen } = screen.value;
   return (
     <div class="app" data-status={status.value} data-loaded={loaded.value}>
       <header class="top">
@@ -100,23 +110,17 @@ function Dashboard() {
         </div>
         <nav class="tabs" aria-label="Screens">
           {SCREENS.map((item) => (
-            <a key={item.id} href={`#${item.id}`} aria-current={screen.value === item.id ? "page" : undefined}>
+            <a key={item.id} href={`#${item.id}`} aria-current={screen.value === item ? "page" : undefined}>
               {item.name}
             </a>
           ))}
         </nav>
         <span class="link" data-status={status.value}>
-          {status.value === "online" ? "Live" : status.value === "offline" ? "Offline" : "Connecting"}
+          {connectionLabel(status.value)}
         </span>
       </header>
       <Banners />
-      {screen.value === "home" && <Home />}
-      {screen.value === "scenes" && (
-        <main class="scenes-screen">
-          <SceneGrid />
-        </main>
-      )}
-      {screen.value === "routines" && <Routines />}
+      <Screen />
       {notice.value && (
         <p class="notice" role="status">
           {notice.value}
