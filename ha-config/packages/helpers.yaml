@@ -46,3 +46,56 @@ script:
           message: "{{ message }}"
           # One message per topic: a repeat replaces the old one.
           notification_id: "notify_nadav_{{ title | slugify }}"
+
+  # All lights off and any scene that is still running stopped, so a fading
+  # Morning or Good night's bedside timer cannot turn them back on. The "hold"
+  # press of every button runs this. Plugs and the AC are left alone.
+  home_lights_off:
+    alias: All lights off
+    icon: mdi:lightbulb-group-off-outline
+    mode: restart
+    sequence:
+      - action: script.turn_off
+        target:
+          entity_id:
+            - script.scene_morning
+            - script.scene_good_night
+            - script.scene_welcome
+      - action: light.turn_off
+        target:
+          entity_id: all
+
+# Time windows and presence that the routines read. Each rule lives here once,
+# so changing "work hours" means changing one line.
+template:
+  - binary_sensor:
+      # The Israeli working week: Sunday to Thursday.
+      - default_entity_id: binary_sensor.home_workday
+        unique_id: home_workday
+        name: Workday
+        icon: mdi:briefcase-outline
+        state: "{{ now().isoweekday() in [7, 1, 2, 3, 4] }}"
+
+      - default_entity_id: binary_sensor.office_work_hours
+        unique_id: office_work_hours
+        name: Work hours
+        icon: mdi:clock-outline
+        state: >-
+          {{ is_state('binary_sensor.home_workday', 'on')
+             and today_at('09:00') <= now() < today_at('18:00') }}
+
+      # From 23:00 until sunrise.
+      - default_entity_id: binary_sensor.home_night
+        unique_id: home_night
+        name: Night
+        icon: mdi:weather-night
+        state: >-
+          {{ now().hour >= 23 or (now().hour < 12 and is_state('sun.sun', 'below_horizon')) }}
+
+      # Nadav is home, or Guest mode says someone else is.
+      - default_entity_id: binary_sensor.home_occupied
+        unique_id: home_occupied
+        name: Someone home
+        device_class: occupancy
+        state: >-
+          {{ is_state('person.nadav', 'home') or is_state('input_boolean.guest_mode', 'on') }}

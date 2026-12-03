@@ -158,12 +158,30 @@ template:
         state_class: measurement
         unit_of_measurement: "°C"
         state: "{{ states('input_number.bench_living_temperature') }}"
+      # The washer plug's power reading (Switcher plugs report watts).
+      - default_entity_id: sensor.laundry_washer_power
+        unique_id: bench_laundry_washer_power
+        name: Laundry washer power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        state: "{{ states('input_number.bench_laundry_washer_power') }}"
       # Home Front Command alert state: ok / pre_alert / alert.
       - default_entity_id: sensor.oref_alert
         unique_id: bench_oref_alert
         name: Oref alert
         icon: mdi:alarm-light
         state: "{{ states('input_select.bench_oref_alert') }}"
+
+  # --- Weather (on the hub: Met.no, set up with the home) --------------------
+  - weather:
+      - default_entity_id: weather.forecast_home
+        unique_id: bench_forecast_home
+        name: Forecast Home
+        condition_template: "{{ states('input_select.bench_weather') }}"
+        temperature_template: "{{ states('input_number.bench_living_temperature') | float(24) - 4 }}"
+        humidity_template: "{{ 60 }}"
+        temperature_unit: "°C"
 
   # --- Buttons ---------------------------------------------------------------
   # Press one by firing the event `bench_button_press` with data
@@ -331,6 +349,14 @@ input_boolean:
     initial: true
 
 input_number:
+  bench_laundry_washer_power:
+    name: "Bench: washer power"
+    min: 0
+    max: 2500
+    step: 1
+    initial: 0
+    unit_of_measurement: W
+    icon: mdi:washing-machine
   bench_living_temperature:
     name: "Bench: living temperature"
     min: 10
@@ -341,6 +367,11 @@ input_number:
     icon: mdi:thermometer
 
 input_select:
+  bench_weather:
+    name: "Bench: weather"
+    options: [sunny, partlycloudy, cloudy, rainy, pouring, clear-night]
+    initial: sunny
+    icon: mdi:weather-partly-cloudy
   bench_oref_alert:
     name: "Bench: Home Front alert"
     options: [ok, pre_alert, alert]

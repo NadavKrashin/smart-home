@@ -149,6 +149,21 @@ stay warm white.
 - Vacuum: runs when away; single-room cleaning from the app; notify when bin or
   water tank needs attention.
 
+### Defaults agreed with the owner (3 Dec 2026, not in the doc yet)
+
+- Weekdays and workdays: Sunday to Thursday. Work hours: 09:00 to 18:00.
+- "At night" for the corridor path light: 23:00 until sunrise.
+- Reading light (nightstand, two presses): both bedside lamps, 40%, 2700K.
+- Every button's hold: all lights off; the AC and plugs stay as they are.
+- Balcony door pausing the AC: the AC comes back on when the door closes.
+- Laundry done: below 3 W for three minutes after a run above 10 W.
+- Watering reminder: every three days, skipped if it rained in the last 24 hours.
+- HomePod announcements and pausing the TV are added once those devices are paired.
+- No house-mode helper.
+- Master bedroom: a third SwitchBot Curtain 3, opened by Morning on workdays.
+- Good night: both bedside lamps. The arc lamp's plug is switched on by the
+  scenes that use the lamp.
+
 ### Extras
 
 - Leaving check: one view of what's still on or open, with a fix-all button.
@@ -167,7 +182,7 @@ around this apartment rather than a generic dashboard.
 One git repo, `home`, with two parts:
 
 1. `ha-config/`: Home Assistant configuration as code. YAML packages for
-   helpers (guest mode, holiday mode, wake time, house mode), scenes, scripts,
+   helpers (guest mode, holiday mode, wake time), scenes, scripts,
    automations, Adaptive Lighting and the HomeKit Bridge filter. Device pairing
    stays in the Home Assistant UI; everything that is logic lives in git.
 2. `app/`: the control app. A single-page PWA in TypeScript (Vite + Preact),
@@ -210,7 +225,8 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
   `light.office_ceiling`, `light.guest_ceiling`
 - Covers and climate: `cover.living_curtain_left`, `cover.living_curtain_right`,
   `cover.master_curtain`, `climate.living_ac`
-- Plugs: `switch.laundry_washer`, `switch.office_desk`, `switch.living_arc_plug`
+- Plugs: `switch.laundry_washer`, `switch.office_desk`, `switch.living_arc_plug`,
+  and the washer plug's power reading `sensor.laundry_washer_power`
 - Sensors: `binary_sensor.front_door`, `binary_sensor.balcony_door`,
   `binary_sensor.corridor_motion`, `binary_sensor.entrance_motion`,
   `binary_sensor.office_motion`, `sensor.living_temperature`, `sensor.oref_alert`
@@ -232,6 +248,31 @@ YAML in `ha-config/` creates them, so their ids are fixed there.
 - Messages: `script.notify_nadav`, the one place that decides how a message
   reaches the phone.
 - Vacuum: `sensor.vacuum_last_run`, when it last started cleaning (Away reads it).
+
+Added for milestone 4 (not in the doc yet):
+
+- All lights off (every button's hold): `script.home_lights_off`
+- Time windows and presence: `binary_sensor.home_workday` (Sunday to Thursday),
+  `binary_sensor.office_work_hours` (workdays 09:00 to 18:00),
+  `binary_sensor.home_night` (23:00 to sunrise), `binary_sensor.home_occupied`
+  (Nadav home, or Guest mode on)
+- Laundry: `binary_sensor.laundry_washer_running`
+- Balcony: `sensor.balcony_last_rain`
+- Routines, one automation each (a toggle in the app):
+  `automation.master_wake_up`, `automation.living_sunset`,
+  `automation.living_curtains_at_dusk`, `automation.living_sofa_button`,
+  `automation.living_too_warm`, `automation.balcony_door_pauses_ac`,
+  `automation.balcony_watering_reminder`, `automation.corridor_night_path`,
+  `automation.entrance_button`, `automation.entrance_welcome`,
+  `automation.master_nightstand_button`, `automation.office_motion_focus`,
+  `automation.office_idle_off`, `automation.guest_shelter_alert`,
+  `automation.laundry_done`, `automation.vacuum_needs_attention`,
+  `automation.home_away`, `automation.home_holiday_lights`
+
+#### Entities from integrations set up in the UI
+
+- Weather: `weather.forecast_home`, created with the home by the Met.no
+  integration. The watering reminder reads it.
 
 ### Floor plan coordinates
 

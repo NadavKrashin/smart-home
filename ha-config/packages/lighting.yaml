@@ -1,0 +1,166 @@
+# Lighting routines (plan.md section 4).
+#
+# Each automation is one toggle on the app's Routines screen. Its entity id is
+# made from its alias (`Living sunset` -> automation.living_sunset), so keep
+# the alias when editing. What a scene does is in scenes.yaml; the time windows
+# (workday, work hours, night) are binary sensors in helpers.yaml.
+
+automation:
+  - id: master_wake_up
+    alias: Master wake up
+    description: Morning, with the bedroom fading up over the 15 minutes before the wake time.
+    triggers:
+      - trigger: time
+        at:
+          entity_id: input_datetime.wake_time
+          offset: "-00:15:00"
+    conditions:
+      - &someone_home
+        condition: state
+        entity_id: binary_sensor.home_occupied
+        state: "on"
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.scene_morning
+        data:
+          variables:
+            fade_minutes: 15
+            # Workdays only; at the weekend it stays closed until you open it.
+            bedroom_curtain: "{{ is_state('binary_sensor.home_workday', 'on') }}"
+
+  - id: living_sunset
+    alias: Living sunset
+    description: Evening at sunset, when someone is home.
+    triggers:
+      - trigger: sun
+        event: sunset
+    conditions:
+      - *someone_home
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.scene_evening
+
+  - id: living_curtains_at_dusk
+    alias: Living curtains at dusk
+    description: The living-room curtains close 30 minutes after sunset.
+    triggers:
+      - trigger: sun
+        event: sunset
+        offset: "00:30:00"
+    actions:
+      - action: cover.close_cover
+        target:
+          entity_id:
+            - cover.living_curtain_left
+            - cover.living_curtain_right
+
+  - id: corridor_night_path
+    alias: Corridor night path
+    description: At night, corridor motion turns its light on at 10%, and off two minutes after the motion stops.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.corridor_motion
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.home_night
+        state: "on"
+      # Off, or still at its night level: never dim a light someone turned up.
+      - &corridor_at_night_level
+        condition: template
+        value_template: >-
+          {{ is_state('light.corridor_ceiling', 'off')
+             or (state_attr('light.corridor_ceiling', 'brightness') or 0) <= 26 }}
+    actions:
+      # chosen: 2200K, the warmest the bulbs go
+      - action: light.turn_on
+        target:
+          entity_id: light.corridor_ceiling
+        data:
+          brightness_pct: 10
+          color_temp_kelvin: 2200
+      # chosen: two minutes
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.corridor_motion
+            to: "off"
+            for: "00:02:00"
+        timeout: "00:30:00"
+      - *corridor_at_night_level
+      - action: light.turn_off
+        target:
+          entity_id: light.corridor_ceiling
+
+  - id: office_motion_focus
+    alias: Office motion focus
+    description: >-
+      Focus when there is motion in the office during work hours (Sunday to
+      Thursday, 9 to 6) and its light is off.
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.office_motion
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.office_work_hours
+        state: "on"
+      - condition: state
+        entity_id: light.office_ceiling
+        state: "off"
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.scene_focus
+
+  - id: office_idle_off
+    alias: Office idle off
+    description: After 15 minutes without motion, the office light and the desk plug turn off.
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.office_motion
+        to: "off"
+        for: "00:15:00"
+    actions:
+      - action: light.turn_off
+        target:
+          entity_id: light.office_ceiling
+      - action: switch.turn_off
+        target:
+          entity_id: switch.office_desk
+
+  - id: home_holiday_lights
+    alias: Home holiday lights
+    description: >-
+      While Holiday mode is on, living-room lamps come on after sunset and go
+      off late, at different times each day.
+    triggers:
+      - trigger: sun
+        event: sunset
+        id: evening
+      - trigger: time
+        at: "22:30:00"
+        id: late
+    conditions:
+      - condition: state
+        entity_id: input_boolean.holiday_mode
+        state: "on"
+    actions:
+      # chosen: on within 45 minutes after sunset, off between 22:30 and 23:30
+      - delay:
+          minutes: "{{ range(0, 46 if trigger.id == 'evening' else 61) | random }}"
+      - if: "{{ trigger.id == 'evening' }}"
+        then:
+          - action: light.turn_on
+            target: &holiday_lamps
+              entity_id:
+                - light.living_mushroom_lamp
+                - light.govee_floor_lamp
+            data:
+              brightness_pct: 50
+              color_temp_kelvin: 2700
+        else:
+          - action: light.turn_off
+            target: *holiday_lamps

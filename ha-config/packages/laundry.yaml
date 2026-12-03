@@ -1,0 +1,31 @@
+# Kitchen and laundry (plan.md section 4). The washer's Switcher plug reports
+# its power as sensor.laundry_washer_power.
+
+template:
+  - binary_sensor:
+      # On above 10 W. Off once it has stayed below 3 W for three minutes, so
+      # a pause mid-programme does not count as the end.
+      - default_entity_id: binary_sensor.laundry_washer_running
+        unique_id: laundry_washer_running
+        name: Washer running
+        device_class: running
+        state: >-
+          {% set watts = states('sensor.laundry_washer_power') | float(0) %}
+          {{ watts > 10 or (this.state == 'on' and watts >= 3) }}
+        delay_off: "00:03:00"
+
+automation:
+  - id: laundry_done
+    alias: Laundry done
+    # The HomePod announcement is added once the HomePod is paired.
+    description: A message when the washing machine finishes.
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.laundry_washer_running
+        from: "on"
+        to: "off"
+    actions:
+      - action: script.notify_nadav
+        data:
+          title: Laundry
+          message: Laundry's done.

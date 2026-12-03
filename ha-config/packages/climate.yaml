@@ -1,0 +1,78 @@
+# The living-room AC (plan.md section 4).
+
+automation:
+  - id: living_too_warm
+    alias: Living too warm
+    description: When someone is home and the living room is above 27°, the AC cools to 24°.
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.living_temperature
+        above: 27
+      # Coming home to a warm flat counts too.
+      - trigger: state
+        entity_id: binary_sensor.home_occupied
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.home_occupied
+        state: "on"
+      - condition: numeric_state
+        entity_id: sensor.living_temperature
+        above: 27
+      # Only from off: never override a mode someone chose.
+      - condition: state
+        entity_id: climate.living_ac
+        state: "off"
+    actions:
+      - action: climate.set_hvac_mode
+        target: &ac
+          entity_id: climate.living_ac
+        data:
+          hvac_mode: cool
+      - action: climate.set_temperature
+        target: *ac
+        data:
+          temperature: 24
+
+  - id: balcony_door_pauses_ac
+    alias: Balcony door pauses AC
+    description: If the balcony door stays open 5 minutes while the AC is on, the AC pauses until the door closes.
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.balcony_door
+        to: "on"
+        for: "00:05:00"
+    conditions:
+      - condition: template
+        value_template: "{{ states('climate.living_ac') not in ['off', 'unavailable', 'unknown'] }}"
+    actions:
+      - variables:
+          paused_mode: "{{ states('climate.living_ac') }}"
+          paused_target: "{{ state_attr('climate.living_ac', 'temperature') }}"
+      - action: climate.set_hvac_mode
+        target: *ac
+        data:
+          hvac_mode: "off"
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.balcony_door
+            to: "off"
+        timeout: "12:00:00"
+        continue_on_timeout: false
+      # Not if someone has changed the AC since, or everyone has left.
+      - condition: state
+        entity_id: climate.living_ac
+        state: "off"
+      - condition: state
+        entity_id: binary_sensor.home_occupied
+        state: "on"
+      - action: climate.set_hvac_mode
+        target: *ac
+        data:
+          hvac_mode: "{{ paused_mode }}"
+      - if: "{{ paused_target is number }}"
+        then:
+          - action: climate.set_temperature
+            target: *ac
+            data:
+              temperature: "{{ paused_target }}"

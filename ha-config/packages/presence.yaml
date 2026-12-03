@@ -1,0 +1,45 @@
+# Leaving and coming home (plan.md section 4). "Someone home" is
+# binary_sensor.home_occupied in helpers.yaml.
+
+automation:
+  - id: home_away
+    alias: Home away
+    description: Away when Nadav's phone leaves home (unless Guest mode is on).
+    triggers:
+      - trigger: state
+        entity_id: person.nadav
+        from: home
+        not_to:
+          - unavailable
+          - unknown
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.scene_away
+
+  - id: entrance_welcome
+    alias: Entrance welcome
+    description: Welcome when the front door opens after dark and nobody was home.
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.front_door
+        from: "off"
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: sun.sun
+        state: below_horizon
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: "off"
+      # Nobody was home: the phone is still away, or only just arrived (its
+      # location often updates before the door opens).
+      # chosen: "just arrived" is the last 10 minutes
+      - condition: template
+        value_template: >-
+          {{ not is_state('person.nadav', 'home')
+             or now() - states.person.nadav.last_changed < timedelta(minutes=10) }}
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.scene_welcome

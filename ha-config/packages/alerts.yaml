@@ -1,0 +1,46 @@
+# Home Front Command alerts (plan.md section 4). sensor.oref_alert comes from
+# the oref_alert integration (HACS): ok / pre_alert / alert for this home.
+#
+# Never exposed to Assist (milestone 6), and nothing here depends on it.
+
+automation:
+  - id: guest_shelter_alert
+    alias: Guest shelter alert
+    description: >-
+      On an alert, the mamad and corridor lights go to full and you get a
+      message. On an early warning, a message.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.oref_alert
+        to: alert
+        id: alert
+      - trigger: state
+        entity_id: sensor.oref_alert
+        to: pre_alert
+        id: pre_alert
+    actions:
+      - choose:
+          - conditions: "{{ trigger.id == 'alert' }}"
+            sequence:
+              # Lights first: they are local and do not need the phone.
+              # chosen: 4000K, the Focus white, for seeing clearly
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.guest_ceiling
+                    - light.corridor_ceiling
+                data:
+                  brightness_pct: 100
+                  color_temp_kelvin: 4000
+              - action: script.notify_nadav
+                data:
+                  title: Home Front Command
+                  message: Alert for your area. Go to the mamad.
+        # An early warning. (Pausing the TV and the HomePod announcement are
+        # added to the alert once the TV and the HomePod are paired.)
+        default:
+          - action: script.notify_nadav
+            data:
+              title: Home Front Command
+              message: "Early warning: an alert may follow soon."

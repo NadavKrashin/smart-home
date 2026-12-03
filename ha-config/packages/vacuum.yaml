@@ -1,4 +1,5 @@
-# Vacuum (plan.md section 4). The routines come with milestone 4.
+# Vacuum (plan.md section 4). It runs when you leave: that is the Away scene.
+# Single-room cleaning from the app comes with milestone 7.
 
 template:
   # When the vacuum last started cleaning, however it was started. The Away
@@ -13,3 +14,19 @@ template:
         name: Vacuum last run
         device_class: timestamp
         state: "{{ now() }}"
+
+automation:
+  - id: vacuum_needs_attention
+    alias: Vacuum needs attention
+    description: A message when the vacuum stops with a problem, such as a full bin or an empty water tank.
+    triggers:
+      - trigger: state
+        entity_id: vacuum.roborock
+        to: error
+    actions:
+      - action: script.notify_nadav
+        data:
+          title: Vacuum
+          message: >-
+            {% set status = state_attr('vacuum.roborock', 'status') %}
+            The vacuum needs you{{ ': ' ~ status if status else '' }}.

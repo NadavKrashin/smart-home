@@ -1,0 +1,84 @@
+# The three Zigbee buttons (plan.md section 4). A press is a new state on the
+# button's event entity; `event_type` says which press. The bench and
+# Zigbee2MQTT-style devices report single / double / hold; check the real
+# buttons' names once they are paired.
+
+automation:
+  - id: living_sofa_button
+    alias: Living sofa button
+    description: "Sofa button: press for Movie, press twice for Dinner, hold for all lights off."
+    mode: queued
+    triggers:
+      - entity_id: event.sofa_button
+        <<: &press
+          trigger: state
+          not_from: unavailable
+          not_to: unavailable
+    actions:
+      - choose:
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.scene_movie
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'double' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.scene_dinner
+          - conditions: &hold "{{ trigger.to_state.attributes.event_type == 'hold' }}"
+            sequence:
+              - &all_lights_off
+                action: script.turn_on
+                target:
+                  entity_id: script.home_lights_off
+
+  - id: master_nightstand_button
+    alias: Master nightstand button
+    description: "Nightstand button: press for Good night, press twice for a reading light, hold for all lights off."
+    mode: queued
+    triggers:
+      - entity_id: event.nightstand_button
+        <<: *press
+    actions:
+      - choose:
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.scene_good_night
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'double' }}"
+            sequence:
+              # Good night's two-minute timer must not turn the reading light off.
+              - action: script.turn_off
+                target:
+                  entity_id: script.scene_good_night
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.master_bedside_left
+                    - light.master_bedside_right
+                data:
+                  brightness_pct: 40
+                  color_temp_kelvin: 2700
+          - conditions: *hold
+            sequence:
+              - *all_lights_off
+
+  - id: entrance_button
+    alias: Entrance button
+    description: "Entrance button: press for Away, hold for all lights off."
+    mode: queued
+    triggers:
+      - entity_id: event.entrance_button
+        <<: *press
+    actions:
+      - choose:
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.scene_away
+          - conditions: *hold
+            sequence:
+              - *all_lights_off

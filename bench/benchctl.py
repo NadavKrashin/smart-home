@@ -13,6 +13,7 @@ import json
 import pathlib
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -170,9 +171,12 @@ class Bench:
         if status != 200:
             raise RuntimeError(f"{service} on {entity_id} failed ({status}): {result}")
 
-    def set_state(self, entity_id, state):
+    def set_state(self, entity_id, state, attributes=None):
         """Overwrite a state in the state machine (until the entity next updates)."""
-        status, result = http("POST", f"/api/states/{entity_id}", {"state": state}, token=self.token)
+        body = {"state": state}
+        if attributes is not None:
+            body["attributes"] = attributes
+        status, result = http("POST", f"/api/states/{entity_id}", body, token=self.token)
         if status not in (200, 201):
             raise RuntimeError(f"Setting {entity_id} failed ({status}): {result}")
 
@@ -292,6 +296,7 @@ def smoke(bench):
     expect("presence: home", "person.nadav", lambda s: s["state"] == "home")
 
     smoke_scenes(bench, expect)
+    smoke_routines(bench, expect)
 
     if failures:
         print(f"\n{len(failures)} failure(s):")
@@ -318,40 +323,51 @@ ALL_LIGHTS = [
 CURTAINS = ["cover.living_curtain_left", "cover.living_curtain_right", "cover.master_curtain"]
 
 
+def off(state):
+    return state["state"] == "off"
+
+
+def lit(pct, kelvin=2700):
+    def check(state):
+        brightness = state["attributes"].get("brightness") or 0
+        return (
+            state["state"] == "on"
+            and round(brightness / 255 * 100) == pct
+            and state["attributes"].get("color_temp_kelvin") == kelvin
+        )
+
+    return check
+
+
+def reset(bench):
+    """Everything back to rest: lights off, curtains open, AC off, nobody away."""
+    bench.call("script.turn_off", [f"script.scene_{name}" for name in SCENES])
+    bench.call("light.turn_off", ALL_LIGHTS)
+    bench.call("cover.open_cover", CURTAINS)
+    bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="off")
+    bench.call("switch.turn_off", "switch.office_desk")
+    bench.call("switch.turn_on", "switch.living_arc_plug")
+    bench.call("input_boolean.turn_off", "input_boolean.guest_mode")
+    bench.call("input_boolean.turn_on", "input_boolean.bench_nadav_home")
+    for name in ("front_door", "balcony_door", "corridor_motion", "entrance_motion", "office_motion"):
+        bench.call("input_boolean.turn_off", f"input_boolean.bench_{name}")
+    bench.wait("person.nadav", lambda s: s["state"] == "home")
+
+
+def last_run(bench, entity_id):
+    return (bench.state(entity_id) or {"attributes": {}})["attributes"].get("last_triggered")
+
+
+SCENES = ["morning", "evening", "dinner", "movie", "focus", "good_night", "away", "welcome"]
+
+
 def smoke_scenes(bench, expect):
     """Run every scene script (ha-config/packages/scenes.yaml) and check what it did."""
-
-    def off(state):
-        return state["state"] == "off"
-
-    def lit(pct, kelvin=2700):
-        def check(state):
-            brightness = state["attributes"].get("brightness") or 0
-            return (
-                state["state"] == "on"
-                and round(brightness / 255 * 100) == pct
-                and state["attributes"].get("color_temp_kelvin") == kelvin
-            )
-
-        return check
-
-    def reset():
-        bench.call("light.turn_off", ALL_LIGHTS)
-        bench.call("cover.open_cover", CURTAINS)
-        bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="off")
-        bench.call("switch.turn_off", "switch.office_desk")
-        bench.call("switch.turn_on", "switch.living_arc_plug")
-        bench.call("input_boolean.turn_off", "input_boolean.guest_mode")
-        for door in ("front_door", "balcony_door"):
-            bench.call("input_boolean.turn_off", f"input_boolean.bench_{door}")
-
-    def last_run(entity_id):
-        return (bench.state(entity_id) or {"attributes": {}})["attributes"].get("last_triggered")
 
     def run(scene, **variables):
         """Start a scene and wait until its script has finished."""
         entity_id = f"script.scene_{scene}"
-        before = last_run(entity_id)
+        before = last_run(bench, entity_id)
         bench.call("script.turn_on", entity_id, variables=variables)
         state, ok = bench.wait(
             entity_id, lambda s: s["state"] == "off" and s["attributes"].get("last_triggered") != before, timeout=20
@@ -360,7 +376,7 @@ def smoke_scenes(bench, expect):
             raise RuntimeError(f"{entity_id} did not finish: {state}")
 
     print("Scenes:")
-    reset()
+    reset(bench)
 
     # The arc lamp is a bulb on a plug. Plug off: no bulb, until a scene needs it.
     bench.call("switch.turn_off", "switch.living_arc_plug")
@@ -396,7 +412,7 @@ def smoke_scenes(bench, expect):
     expect("Focus: office light 4000K at full", "light.office_ceiling", lit(100, 4000))
     expect("Focus: desk plug on", "switch.office_desk", lambda s: s["state"] == "on")
 
-    reset()
+    reset(bench)
     run("welcome")
     expect("Welcome: entrance on", "light.entrance_ceiling", lit(70))
     expect("Welcome: hallway on", "light.corridor_ceiling", lit(70))
@@ -405,7 +421,7 @@ def smoke_scenes(bench, expect):
     # Good night, with something left as it is: one message.
     bench.call("input_boolean.turn_on", "input_boolean.bench_balcony_door")
     bench.wait("binary_sensor.balcony_door", lambda s: s["state"] == "on")
-    messages = last_run("script.notify_nadav")
+    messages = last_run(bench, "script.notify_nadav")
     bench.call("script.turn_on", "script.scene_good_night", variables={"bedside_seconds": 4})
     expect("Good night: everything else off", "light.living_arc_lamp", off)
     expect("Good night: bedside 10%", "light.master_bedside_right", lit(10))
@@ -419,7 +435,7 @@ def smoke_scenes(bench, expect):
     # ...and with nothing to report: no message.
     bench.call("input_boolean.turn_off", "input_boolean.bench_balcony_door")
     bench.wait("binary_sensor.balcony_door", lambda s: s["state"] == "off")
-    messages = last_run("script.notify_nadav")
+    messages = last_run(bench, "script.notify_nadav")
     run("good_night", bedside_seconds=0)
     expect(
         "Good night: no message when all is closed",
@@ -434,7 +450,7 @@ def smoke_scenes(bench, expect):
     bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="cool")
     bench.call("input_boolean.turn_on", "input_boolean.bench_front_door")
     bench.wait("binary_sensor.front_door", lambda s: s["state"] == "on")
-    messages = last_run("script.notify_nadav")
+    messages = last_run(bench, "script.notify_nadav")
     run("away")
     expect("Away: lights off", "light.guest_ceiling", off)
     expect("Away: AC off", "climate.living_ac", off)
@@ -461,7 +477,238 @@ def smoke_scenes(bench, expect):
     run("away")
     expect("Guest mode: Away leaves the lights alone", "light.guest_ceiling", lambda s: s["state"] == "on")
 
-    reset()
+    reset(bench)
+
+
+def smoke_routines(bench, expect):
+    """Drive every routine (the automations in ha-config/packages) and check what it did.
+
+    Events the bench can make (buttons, doors, motion, presence, alerts,
+    temperature, power) are made for real. Time can't be faked: routines that
+    start at a time are started with automation.trigger, which still checks
+    their conditions, and the time-window sensors (work hours, night) are
+    overwritten for the moment of the test.
+    """
+
+    def press(button, kind):
+        bench.fire("bench_button_press", button=button, press=kind)
+
+    def helper(name, on):
+        bench.call(f"input_boolean.turn_{'on' if on else 'off'}", f"input_boolean.bench_{name}")
+
+    def force(entity_id, state):
+        bench.set_state(entity_id, state, bench.state(entity_id)["attributes"])
+
+    def unforce(entity_id):
+        bench.call("homeassistant.update_entity", entity_id)
+
+    def trigger(automation, check_conditions=True, wait=True):
+        """Run an automation now. wait=False for one that waits for something (a door)."""
+        run = lambda: bench.call(  # noqa: E731
+            "automation.trigger", f"automation.{automation}", skip_condition=not check_conditions
+        )
+        if wait:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True).start()
+
+    messages = {"seen": last_run(bench, "script.notify_nadav")}
+
+    def messaged(label):
+        expect(label, "script.notify_nadav", lambda s: s["attributes"].get("last_triggered") != messages["seen"])
+        messages["seen"] = last_run(bench, "script.notify_nadav")
+
+    def quiet(label):
+        time.sleep(1.5)
+        expect(label, "script.notify_nadav", lambda s: s["attributes"].get("last_triggered") == messages["seen"])
+
+    def stays(label, entity_id, check):
+        time.sleep(1.5)
+        expect(label, entity_id, check)
+
+    def stopped(automation):
+        """Stop a routine that is still waiting (a timer), without leaving it off."""
+        bench.call("automation.turn_off", f"automation.{automation}")
+        bench.call("automation.turn_on", f"automation.{automation}")
+
+    print("Routines:")
+    reset(bench)
+    closed = lambda s: s["state"] == "closed"  # noqa: E731
+
+    # --- Buttons
+    press("sofa", "single")
+    expect("Sofa button, press: Movie", "light.living_arc_lamp", lit(10))
+    expect("Sofa button, press: Movie closes the curtains", "cover.living_curtain_left", closed)
+    press("sofa", "double")
+    expect("Sofa button, two presses: Dinner", "light.dining_pendant", lit(40))
+    press("sofa", "hold")
+    expect("Sofa button, hold: all lights off", "light.dining_pendant", off)
+    expect("Sofa button, hold: all lights off (arc lamp)", "light.living_arc_lamp", off)
+
+    bench.call("light.turn_on", "light.living_mushroom_lamp")
+    press("nightstand", "single")
+    expect("Nightstand button, press: Good night", "light.master_bedside_left", lit(10))
+    expect("Nightstand button, press: Good night turns the rest off", "light.living_mushroom_lamp", off)
+    press("nightstand", "double")
+    expect("Nightstand button, two presses: reading light", "light.master_bedside_right", lit(40))
+    expect("  ...and Good night's timer is stopped", "script.scene_good_night", off)
+    press("nightstand", "single")
+    expect("Nightstand button, press again: Good night", "script.scene_good_night", lambda s: s["state"] == "on")
+    press("nightstand", "hold")
+    expect("Nightstand button, hold: all lights off", "light.master_bedside_left", off)
+    expect("  ...and Good night's timer is stopped", "script.scene_good_night", off)
+    stays("  ...so the lamps stay off", "light.master_bedside_right", off)
+
+    bench.call("light.turn_on", "light.office_ceiling")
+    press("entrance", "single")
+    expect("Entrance button, press: Away", "light.office_ceiling", off)
+    bench.call("light.turn_on", "light.office_ceiling")
+    press("entrance", "hold")
+    expect("Entrance button, hold: all lights off", "light.office_ceiling", off)
+
+    # --- Leaving and coming home
+    reset(bench)
+    bench.call("light.turn_on", "light.guest_ceiling")
+    helper("nadav_home", False)
+    expect("Leaving home: Away", "light.guest_ceiling", off)
+    expect("Leaving home: nobody home", "binary_sensor.home_occupied", off)
+
+    sun = bench.state("sun.sun")
+    bench.set_state("sun.sun", "below_horizon", sun["attributes"])
+    bench.call("input_boolean.turn_on", "input_boolean.guest_mode")
+    helper("front_door", True)
+    stays("Front door after dark, Guest mode on: no Welcome", "light.entrance_ceiling", off)
+    helper("front_door", False)
+    bench.call("input_boolean.turn_off", "input_boolean.guest_mode")
+    helper("front_door", True)
+    expect("Front door after dark, nobody home: Welcome", "light.entrance_ceiling", lit(70))
+    expect("  ...then Evening", "light.living_mushroom_lamp", lit(60))
+    helper("front_door", False)
+    bench.set_state("sun.sun", sun["state"], sun["attributes"])
+    helper("nadav_home", True)
+    expect("Coming home: someone home", "binary_sensor.home_occupied", lambda s: s["state"] == "on")
+
+    # --- Living room
+    reset(bench)
+    trigger("living_sunset")
+    expect("Sunset, someone home: Evening", "light.living_arc_lamp", lit(60))
+    trigger("living_curtains_at_dusk")
+    expect("30 minutes after sunset: curtains close", "cover.living_curtain_right", closed)
+    reset(bench)
+    helper("nadav_home", False)
+    expect("(away)", "binary_sensor.home_occupied", off)
+    trigger("living_sunset")
+    stays("Sunset, nobody home: no Evening", "light.living_arc_lamp", off)
+    helper("nadav_home", True)
+    bench.wait("binary_sensor.home_occupied", lambda s: s["state"] == "on")
+
+    bench.call("input_number.set_value", "input_number.bench_living_temperature", value=28)
+    expect("Above 27°, someone home: AC cools", "climate.living_ac", lambda s: s["state"] == "cool")
+    expect("  ...to 24°", "climate.living_ac", lambda s: s["attributes"].get("temperature") == 24)
+    bench.call("input_number.set_value", "input_number.bench_living_temperature", value=24)
+    bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="heat")
+    bench.call("climate.set_temperature", "climate.living_ac", temperature=20)
+    bench.call("input_number.set_value", "input_number.bench_living_temperature", value=28)
+    stays("Above 27° with the AC already on: left alone", "climate.living_ac", lambda s: s["state"] == "heat")
+    bench.call("input_number.set_value", "input_number.bench_living_temperature", value=24)
+
+    bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="cool")
+    bench.call("climate.set_temperature", "climate.living_ac", temperature=22)
+    helper("balcony_door", True)
+    trigger("balcony_door_pauses_ac", wait=False)
+    expect("Balcony door open 5 min: AC pauses", "climate.living_ac", off)
+    helper("balcony_door", False)
+    expect("Balcony door closed: AC back on", "climate.living_ac", lambda s: s["state"] == "cool")
+    expect("  ...at the same temperature", "climate.living_ac", lambda s: s["attributes"].get("temperature") == 22)
+
+    # --- Bedroom: the wake-up routine starts Morning's 15-minute fade
+    reset(bench)
+    trigger("master_wake_up")
+    expect(
+        "Wake time: the bedroom starts to fade up",
+        "light.master_bedside_left",
+        lambda s: s["state"] == "on" and (s["attributes"].get("brightness") or 0) < 26,
+    )
+    expect("  ...Morning keeps running", "script.scene_morning", lambda s: s["state"] == "on")
+    bench.call("script.turn_off", "script.scene_morning")
+
+    # --- Corridor at night
+    reset(bench)
+    force("binary_sensor.home_night", "on")
+    helper("corridor_motion", True)
+    expect("Night, corridor motion: path light at 10%", "light.corridor_ceiling", lit(10, 2200))
+    helper("corridor_motion", False)
+    stopped("corridor_night_path")
+    bench.call("light.turn_on", "light.corridor_ceiling", brightness_pct=80)
+    helper("corridor_motion", True)
+    stays(
+        "Night, corridor motion, light turned up: left at 80%",
+        "light.corridor_ceiling",
+        lambda s: s["state"] == "on" and s["attributes"].get("brightness") == 204,
+    )
+    helper("corridor_motion", False)
+    bench.call("light.turn_off", "light.corridor_ceiling")
+    force("binary_sensor.home_night", "off")
+    helper("corridor_motion", True)
+    stays("Daytime, corridor motion: nothing", "light.corridor_ceiling", off)
+    helper("corridor_motion", False)
+    unforce("binary_sensor.home_night")
+
+    # --- Office
+    reset(bench)
+    force("binary_sensor.office_work_hours", "on")
+    helper("office_motion", True)
+    expect("Work hours, office motion: Focus", "light.office_ceiling", lit(100, 4000))
+    expect("  ...desk plug on", "switch.office_desk", lambda s: s["state"] == "on")
+    helper("office_motion", False)
+    trigger("office_idle_off")
+    expect("15 min without motion: office light off", "light.office_ceiling", off)
+    expect("  ...desk plug off", "switch.office_desk", off)
+    force("binary_sensor.office_work_hours", "off")
+    helper("office_motion", True)
+    stays("Outside work hours, office motion: nothing", "light.office_ceiling", off)
+    helper("office_motion", False)
+    unforce("binary_sensor.office_work_hours")
+
+    # --- Home Front alert
+    reset(bench)
+    bench.call("input_select.select_option", "input_select.bench_oref_alert", option="pre_alert")
+    messaged("Early warning: a message")
+    bench.call("input_select.select_option", "input_select.bench_oref_alert", option="alert")
+    expect("Alert: mamad light full", "light.guest_ceiling", lit(100, 4000))
+    expect("Alert: corridor light full", "light.corridor_ceiling", lit(100, 4000))
+    messaged("Alert: a message")
+    bench.call("input_select.select_option", "input_select.bench_oref_alert", option="ok")
+
+    # --- Laundry
+    bench.call("input_number.set_value", "input_number.bench_laundry_washer_power", value=450)
+    expect("Washer above 10 W: running", "binary_sensor.laundry_washer_running", lambda s: s["state"] == "on")
+    bench.call("input_number.set_value", "input_number.bench_laundry_washer_power", value=1)
+    stays("Washer drops to 1 W: still running for now", "binary_sensor.laundry_washer_running", lambda s: s["state"] == "on")
+    # The three minutes below 3 W, skipped.
+    bench.set_state("binary_sensor.laundry_washer_running", "off", {"device_class": "running"})
+    messaged("Washer finished: Laundry's done")
+    bench.call("input_number.set_value", "input_number.bench_laundry_washer_power", value=0)
+
+    # --- Vacuum
+    bench.call("input_select.select_option", "input_select.bench_vacuum_state", option="error")
+    messaged("Vacuum error: a message")
+    bench.call("input_select.select_option", "input_select.bench_vacuum_state", option="docked")
+
+    # --- Balcony watering
+    bench.call("input_select.select_option", "input_select.bench_weather", option="rainy")
+    expect("Rain is recorded", "sensor.balcony_last_rain", lambda s: s["state"] not in ("unknown", "unavailable"))
+    bench.call("input_select.select_option", "input_select.bench_weather", option="sunny")
+    trigger("balcony_watering_reminder", check_conditions=False)
+    quiet("Watering day after rain: no reminder")
+    two_days_ago = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - 48 * 3600))
+    bench.set_state("sensor.balcony_last_rain", two_days_ago, {"device_class": "timestamp"})
+    trigger("balcony_watering_reminder", check_conditions=False)
+    messaged("Watering day, no recent rain: reminder")
+    trigger("balcony_watering_reminder")
+    quiet("Less than three days later: no reminder")
+
+    reset(bench)
 
 
 def main(argv):
