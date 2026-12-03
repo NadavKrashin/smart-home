@@ -3,7 +3,7 @@
 
 import type { HassEntities } from "home-assistant-js-websocket";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { entities, now, status, usable } from "../hass";
 import type { Device, Room } from "../home";
 import { canControl, describeDevice } from "../model";
@@ -50,7 +50,10 @@ export function RoomSheet({ room, onClose }: { room: Room; onClose: () => void }
   const states = entities.value;
   const sheet = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  // A layout effect, not an effect: focus and Escape work from the moment the
+  // sheet is on screen. An effect runs after the paint, and a key pressed in
+  // that gap would be lost.
+  useLayoutEffect(() => {
     sheet.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();

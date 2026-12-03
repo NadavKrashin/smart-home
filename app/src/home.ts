@@ -244,11 +244,19 @@ export const scenes: Scene[] = [
     name: "Morning",
     does: "Bedroom lamps on, curtains open, living room to soft daylight",
   },
-  { id: "script.scene_evening", name: "Evening", does: "Lamps warm, TV backlight on, curtains closed once it is dark" },
+  {
+    id: "script.scene_evening",
+    name: "Evening",
+    does: "Lamps warm, TV backlight on, all curtains closed once it is dark",
+  },
   { id: "script.scene_dinner", name: "Dinner", does: "Dining pendant 40%, living lamps 30%, TV light off" },
   { id: "script.scene_movie", name: "Movie", does: "Curtains closed, only the TV backlight and the arc lamp at 10%" },
   { id: "script.scene_focus", name: "Focus", does: "Office light cool and full, desk plug on" },
-  { id: "script.scene_good_night", name: "Good night", does: "Everything off, bedside lamps for two minutes" },
+  {
+    id: "script.scene_good_night",
+    name: "Good night",
+    does: "Everything off, bedroom curtain closed, bedside lamps for two minutes",
+  },
   { id: AWAY, name: "Away", does: "Lights and AC off, vacuum runs if it has not today", pausedBy: guestMode },
   { id: "script.scene_welcome", name: "Welcome", does: "Entrance and hallway on, then Evening" },
   { ...guestMode, toggle: true },
@@ -294,14 +302,18 @@ export const routineGroups: RoutineGroup[] = [
       {
         id: "automation.living_curtains_at_dusk",
         name: "Curtains at dusk",
-        does: "Curtains close 30 minutes after sunset",
+        does: "All curtains close 30 minutes after sunset",
       },
       {
         id: "automation.living_sofa_button",
         name: "Sofa button",
         does: "Press: Movie. Twice: Dinner. Hold: all lights off",
       },
-      { id: "automation.living_too_warm", name: "Too warm", does: "Above 27° with someone home, the AC cools to 24°" },
+      {
+        id: "automation.living_too_warm",
+        name: "Too warm",
+        does: "Above 27° with someone home and the balcony door closed: the AC cools to 24°",
+      },
     ],
   },
   {
@@ -342,7 +354,7 @@ export const routineGroups: RoutineGroup[] = [
       {
         id: "automation.office_motion_focus",
         name: "Focus on motion",
-        does: "Motion during work hours, Sunday to Thursday: Focus",
+        does: "Motion during work hours with someone home, Sunday to Thursday: Focus",
       },
       {
         id: "automation.office_idle_off",
@@ -401,7 +413,7 @@ export const routineGroups: RoutineGroup[] = [
       {
         id: "automation.home_away",
         name: "Leaving home",
-        does: "Away when your phone leaves home, unless Guest mode is on",
+        does: "Away once your phone has been away for 3 minutes, unless Guest mode is on",
       },
       {
         id: "automation.home_holiday_lights",

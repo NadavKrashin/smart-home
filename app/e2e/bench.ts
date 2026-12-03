@@ -168,6 +168,25 @@ export async function ready(page: Page) {
   await expect(page.locator('.app[data-status="online"][data-loaded="true"]')).toBeVisible();
 }
 
+/**
+ * Notes every connection state the app shows from now on, for states too
+ * short to catch by looking: `await expect(seen).toHaveAttribute(STATES_SEEN,
+ * "offline online")`.
+ */
+export const STATES_SEEN = "data-states-seen";
+export async function watchConnection(page: Page): Promise<Locator> {
+  await page.evaluate((attribute) => {
+    const app = document.querySelector(".app");
+    if (!(app instanceof HTMLElement)) throw new Error("The app is not on the page");
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      seen.push(app.dataset.status ?? "");
+      document.body.setAttribute(attribute, seen.join(" "));
+    }).observe(app, { attributeFilter: ["data-status"] });
+  }, STATES_SEEN);
+  return page.locator("body");
+}
+
 /** From the app's sign-in screen, through Home Assistant's login page, back to the dashboard. */
 export async function signIn(page: Page) {
   await page.goto("index.html");
@@ -186,24 +205,34 @@ export async function openRoom(page: Page, id: string): Promise<Locator> {
   if (!room) throw new Error(`home.ts has no room "${id}"`);
   await page.locator(roomOnPlan(id)).click();
   const sheet = page.getByRole("dialog", { name: room.name });
-  await expect(sheet).toBeVisible();
+  // Focus moves into the sheet when it opens, so a keyboard is inside it.
+  await expect(sheet).toBeFocused();
   return sheet;
 }
 
 /**
  * Lets a test take the hub away from the page and give it back, as when the
  * Mac mini restarts: `down()` cuts the app's connection and refuses new ones,
- * `up()` accepts them again. Reloads the page, so call it before anything else.
+ * `up()` accepts them again. `silence()` is the hub losing power: the
+ * connection stays open and nothing answers on it any more. Reloads the page,
+ * so call it before anything else.
  */
 export async function hubSwitch(page: Page) {
   let reachable = true;
   const open = new Set<WebSocketRoute>();
+  const silent = new Set<WebSocketRoute>();
   await page.routeWebSocket(/\/api\/websocket/, (socket) => {
     if (!reachable) {
       void socket.close();
       return;
     }
-    socket.connectToServer();
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!silent.has(socket)) server.send(message);
+    });
+    server.onMessage((message) => {
+      if (!silent.has(socket)) socket.send(message);
+    });
     open.add(socket);
   });
   await page.reload();
@@ -219,6 +248,10 @@ export async function hubSwitch(page: Page) {
       reachable = true;
       // The app reconnects by itself; nothing reloads the page.
       await ready(page);
+    },
+    /** The connections open now go quiet; a new one works. */
+    silence() {
+      for (const socket of open) silent.add(socket);
     },
   };
 }

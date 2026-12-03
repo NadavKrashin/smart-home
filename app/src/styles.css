@@ -825,7 +825,7 @@ main {
 }
 
 .segmented button {
-  --reach-y: 5px;
+  --reach-y: 6px;
   min-width: 56px;
   padding: 7px 14px;
   border: 0;

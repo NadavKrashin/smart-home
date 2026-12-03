@@ -12,10 +12,12 @@ import {
   ready,
   rest,
   roomOnPlan,
+  STATES_SEEN,
   signIn,
   statusRow,
   temperature,
   washerPower,
+  watchConnection,
 } from "./bench";
 
 test.beforeEach(async ({ page }) => {
@@ -128,6 +130,24 @@ test("shows hub offline, then reconnects by itself", async ({ page }) => {
   // And it is live again, not just labelled so.
   await helper("balcony_door", true);
   await expect(page.locator(statusRow("binary_sensor.balcony_door"))).toContainText("Open");
+});
+
+// A hub that loses power, or a tablet waking from sleep, leaves a connection
+// that looks open and is dead. The app checks every 30 seconds and whenever the
+// page is looked at again; the test uses the second.
+test("notices a hub that went silent, then reconnects by itself", async ({ page }) => {
+  const hub = await hubSwitch(page);
+  const row = page.locator(statusRow("binary_sensor.balcony_door"));
+  const seen = await watchConnection(page);
+
+  hub.silence();
+  await helper("balcony_door", true);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+  // It said Offline (for as long as the new connection took), and is live again.
+  await expect(seen).toHaveAttribute(STATES_SEEN, "offline online");
+  // The new connection brought what the dead one missed.
+  await expect(row).toContainText("Open");
 });
 
 test("sign out forgets the login", async ({ browser }) => {
