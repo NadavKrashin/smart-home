@@ -133,8 +133,23 @@ const ALERT: Record<string, Described> = {
   alert: { text: "Alert", tone: "alert" },
 };
 
-/** One line of text for a device, plus how much attention it deserves. */
-export function describe(device: Device, entity: HassEntity | undefined, nowMs: number): Described {
+/** A power reading as text ("450 W"), or null if there is none. */
+export function watts(entity: HassEntity | undefined): string | null {
+  const value = Number.parseFloat(entity?.state ?? "");
+  if (!Number.isFinite(value)) return null;
+  return `${value < 10 ? Math.round(value * 10) / 10 : Math.round(value)} W`;
+}
+
+/**
+ * One line of text for a device, plus how much attention it deserves.
+ * `power` is the plug's power reading, when it has one.
+ */
+export function describe(
+  device: Device,
+  entity: HassEntity | undefined,
+  nowMs: number,
+  power?: HassEntity,
+): Described {
   if (isMissing(entity)) return { text: "Not set up", tone: "gone" };
   if (entity.state === "unavailable") return { text: "Unavailable", tone: "gone" };
   const { state, attributes } = entity;
@@ -161,8 +176,11 @@ export function describe(device: Device, entity: HassEntity | undefined, nowMs: 
       const target = degrees(attributes.temperature);
       return { text: target ? `${sentence(state)} to ${target}` : sentence(state), tone: "active" };
     }
-    case "plug":
-      return state === "on" ? { text: "On", tone: "active" } : { text: "Off", tone: "idle" };
+    case "plug": {
+      if (state !== "on") return { text: "Off", tone: "idle" };
+      const reading = watts(power);
+      return { text: reading ? `On · ${reading}` : "On", tone: "active" };
+    }
     case "door":
       return state === "on" ? { text: "Open", tone: "active" } : { text: "Closed", tone: "idle" };
     case "motion":
@@ -291,6 +309,18 @@ export function climateControl(entity: HassEntity): ClimateControl {
     max: typeof attributes.max_temp === "number" ? attributes.max_temp : 30,
     step: typeof attributes.target_temp_step === "number" && attributes.target_temp_step > 0 ? attributes.target_temp_step : 1,
   };
+}
+
+/** Home Assistant's time ("07:30:00") as an <input type="time"> value ("07:30"); null if unset. */
+export function timeValue(state: string | undefined): string | null {
+  const match = /^(\d{2}):(\d{2})/.exec(state ?? "");
+  return match ? `${match[1]}:${match[2]}` : null;
+}
+
+/** "Ran 5 min ago" / "Not run yet" for an automation. */
+export function lastRan(entity: HassEntity | undefined, nowMs: number): string {
+  const last = entity?.attributes.last_triggered;
+  return typeof last === "string" && last ? `Ran ${ago(last, nowMs)}` : "Not run yet";
 }
 
 /** The target one step warmer (+1) or cooler (-1), kept inside the unit's range. */

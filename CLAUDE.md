@@ -48,9 +48,10 @@ Section 5 is the build brief and its milestones.
 
 ## Status
 
-Milestones 1 (test bench), 2 (read-only dashboard) and 3 (control: lights,
-curtains, AC, plugs and scenes from the app) are done. Next: 4 (routines as
-code). "Talk to your home" is milestone 6, built after deploy; don't fold it
+Milestones 1 (test bench), 2 (read-only dashboard), 3 (control: lights,
+curtains, AC, plugs and scenes from the app) and 4 (routines as code, with the
+Routines screen) are done. Next: 5 (deploy and iPad). Adaptive Lighting (HACS)
+is not built yet: see the open questions. "Talk to your home" is milestone 6, built after deploy; don't fold it
 into earlier milestones.
 
 ## Open questions (ask when relevant)
@@ -59,6 +60,11 @@ into earlier milestones.
 - Exact Govee floor lamp model, and whether it and the T2 offer LAN control.
 - Does the mamad have its own AC unit?
 - TV model (for the "pause TV" step in the alert routine).
+- Adaptive Lighting (living room, plan.md section 4) is a HACS integration. The
+  bench and CI need its code at a pinned version; this session can only reach
+  this repository on GitHub. Ask which version to pin and how to fetch it.
+- The real buttons' `event_type` names (the routines expect single / double /
+  hold), the NFC tag id and the iPhone Sleep focus trigger for Good night.
 - The iPhone's notify action name (exists once the Companion app is installed);
   `script.notify_nadav` needs it to reach the phone.
 
@@ -74,7 +80,7 @@ All of these run against the local test bench, never the real hub.
 - `make check`: Home Assistant config check, for `ha-config/` alone and for the bench.
 - `make smoke`: restart the bench, then check that every entity id in plan.md's
   naming convention exists, that the fake devices respond and that every scene
-  does what the plan says.
+  and routine does what the plan says.
 - `make press BUTTON=sofa PRESS=double`: simulate a button press.
 - `make dev`: app dev server (hot reload) on http://localhost:5173, using the bench.
 - `make app-build` / `make app-test`: build the app into `app/dist` / run its unit tests.
@@ -102,6 +108,14 @@ App notes:
   (`switch.living_arc_plug`). Scenes that use the lamp switch the plug on first;
   nothing switches it off automatically. The bench's fake lamp is unavailable
   while the plug is off.
+- Routines are automations in `ha-config/packages/` (lighting, buttons,
+  presence, climate, alerts, laundry, balcony, vacuum). Entity ids come from the
+  alias, so keep aliases. Each is listed in plan.md's naming convention and in
+  `routineGroups` in `home.ts` (the Routines screen); `home.test.ts` keeps them
+  equal. Time windows and "someone home" are binary sensors in `helpers.yaml`.
+- `make smoke` drives every routine. It can't fake time: it starts time-based
+  routines with `automation.trigger` and overwrites the time-window sensors for
+  the moment of the test (`force` / `unforce` in `benchctl.py`).
 - Messages go through `script.notify_nadav` (helpers.yaml), never a notify
   action directly.
 - Home Assistant does not serve a directory index: the app's URL is

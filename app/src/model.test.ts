@@ -9,12 +9,15 @@ import {
   degrees,
   describe,
   lightControl,
+  lastRan,
   lightsOn,
   modeLabel,
   roomFill,
   roomLight,
   stepTarget,
+  timeValue,
   tint,
+  watts,
 } from "./model";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
@@ -254,5 +257,35 @@ suite("controls", () => {
     // No step reported: whole degrees.
     const bare = climateControl(entity("climate.x", "cool", { temperature: 24 }));
     expect(stepTarget(bare, 24, 1)).toBe(25);
+  });
+});
+
+suite("plugs and routines", () => {
+  const washer: Device = { id: "switch.laundry_washer", kind: "plug", label: "Washer", power: "sensor.laundry_washer_power" };
+
+  it("shows a plug's watts while it is on", () => {
+    const power = entity("sensor.laundry_washer_power", "451.6");
+    expect(describe(washer, entity(washer.id, "on"), NOW, power)).toEqual({ text: "On · 452 W", tone: "active" });
+    expect(describe(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "2.34"))).toEqual({
+      text: "On · 2.3 W",
+      tone: "active",
+    });
+    expect(describe(washer, entity(washer.id, "on"), NOW, entity("sensor.x", "unavailable")).text).toBe("On");
+    expect(describe(washer, entity(washer.id, "on"), NOW).text).toBe("On");
+    expect(describe(washer, entity(washer.id, "off"), NOW, power).text).toBe("Off");
+    expect(watts(undefined)).toBeNull();
+  });
+
+  it("turns Home Assistant's time into the time picker's", () => {
+    expect(timeValue("07:30:00")).toBe("07:30");
+    expect(timeValue("unknown")).toBeNull();
+    expect(timeValue(undefined)).toBeNull();
+  });
+
+  it("says when a routine last ran", () => {
+    const ran = entity("automation.x", "on", { last_triggered: new Date(NOW - 5 * 60_000).toISOString() });
+    expect(lastRan(ran, NOW)).toBe("Ran 5 min ago");
+    expect(lastRan(entity("automation.x", "on", { last_triggered: null }), NOW)).toBe("Not run yet");
+    expect(lastRan(undefined, NOW)).toBe("Not run yet");
   });
 });

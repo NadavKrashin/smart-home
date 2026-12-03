@@ -838,6 +838,109 @@ input:disabled {
   margin-top: auto;
 }
 
+/* --- Routines -------------------------------------------------------------- */
+
+.routines-screen {
+  flex: 1;
+  width: 100%;
+  max-width: 720px;
+}
+
+.routine-group + .routine-group {
+  margin-top: 28px;
+}
+
+.routine-group h2 {
+  margin-bottom: 4px;
+  color: var(--faint);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.routine-group ul {
+  list-style: none;
+}
+
+.routine {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.routine-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.routine-name {
+  font-size: 0.9875rem;
+}
+
+.routine-does {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.routine-last {
+  color: var(--faint);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A routine that is switched off steps back. (Guest and Holiday are settings:
+   off is their normal state, so they don't.) */
+.routine[data-entity^="automation."][data-on="false"] .routine-name,
+.routine[data-entity^="automation."][data-on="false"] .routine-does {
+  color: var(--faint);
+}
+
+/* iPad in landscape: two columns, so the list is not one long narrow strip. */
+@media (min-width: 860px) and (orientation: landscape) {
+  .routines-screen {
+    max-width: none;
+    columns: 2;
+    column-gap: 56px;
+  }
+
+  /* Space below each group, not above, so both columns start level. */
+  .routine-group {
+    break-inside: avoid;
+    padding-bottom: 28px;
+  }
+
+  .routine-group + .routine-group {
+    margin-top: 0;
+  }
+}
+
+.time-input {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #17181a;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+.time-input:disabled {
+  opacity: 0.4;
+}
+
+.app[data-status="offline"] .routines-screen {
+  opacity: 0.55;
+}
+
 /* One line when an action could not be carried out. */
 .notice {
   position: fixed;

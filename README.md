@@ -34,6 +34,7 @@ Simulating the real world:
 - Doors, motion, room temperature, the Home Front alert, the vacuum's state and
   presence are driven by helpers named "Bench: ..." (entity ids `*.bench_*`).
   Flip them in the bench UI under Settings > Devices & services > Helpers.
+- The washer's power and the weather: "Bench: washer power", "Bench: weather".
 - Buttons: `make press BUTTON=sofa PRESS=double`
   (buttons: `sofa`, `nightstand`, `entrance`; presses: `single`, `double`, `hold`).
 
@@ -43,7 +44,8 @@ Home Assistant. The Home Assistant version is pinned in that compose file.
 
 `make smoke` reads the expected entity ids straight out of the naming
 convention in `docs/plan.md`, so a name added to the plan fails the test until
-the bench has it. It then runs every scene and checks what it did.
+the bench has it. It then runs every scene and every routine and checks what
+they did.
 
 ## The app
 
@@ -53,7 +55,9 @@ the vacuum and Home Front alerts show as small marks.
 
 Tap a room to change it: lights (on, brightness, warmth), curtains, the AC
 (mode, temperature) and plugs. The nine scenes are a row of buttons on the Home
-screen and large buttons, with what each one does, on the Scenes screen.
+screen and large buttons, with what each one does, on the Scenes screen. The
+Routines screen has the wake time, Guest and Holiday mode, and every automation
+as a switch with one line saying what it does.
 
 ```sh
 make dev          # dev server with hot reload on http://localhost:5173, using the bench

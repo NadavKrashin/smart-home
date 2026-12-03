@@ -23,7 +23,8 @@ export function StatusList() {
   return (
     <dl class="status-list">
       {devices.map((device) => {
-        const { text, tone } = describe(device, states[device.id], now.value);
+        const power = device.power ? states[device.power] : undefined;
+        const { text, tone } = describe(device, states[device.id], now.value, power);
         return (
           <div class="status-row" key={device.id} data-entity={device.id} data-tone={tone}>
             <dt>{device.label}</dt>

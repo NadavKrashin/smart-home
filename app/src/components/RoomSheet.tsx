@@ -30,7 +30,8 @@ const GROUPS: [string, Kind[]][] = [
 
 function Row({ device }: { device: Device }) {
   const entity = entities.value[device.id];
-  const { text, tone } = describe(device, entity, now.value);
+  const power = device.power ? entities.value[device.power] : undefined;
+  const { text, tone } = describe(device, entity, now.value, power);
   // Stale while offline, and nothing to command while unavailable.
   const usable = canControl(entity) && status.value === "online";
   const head = (control?: ComponentChildren) => (

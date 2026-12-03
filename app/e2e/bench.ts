@@ -63,6 +63,16 @@ export async function state(entityId: string): Promise<BenchState> {
   return (await response.json()) as BenchState;
 }
 
+/** Press a fake button: press("sofa", "double"). */
+export async function press(button: "sofa" | "nightstand" | "entrance", kind: "single" | "double" | "hold") {
+  const response = await fetch(`${HASS}/api/events/bench_button_press`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ button, press: kind }),
+  });
+  if (!response.ok) throw new Error(`Pressing ${button}: ${response.status} ${await response.text()}`);
+}
+
 /** Flip one of the bench's "Bench: ..." helpers. */
 export const helper = (name: string, on: boolean) =>
   call(`input_boolean.turn_${on ? "on" : "off"}`, `input_boolean.bench_${name}`);
@@ -105,5 +115,6 @@ export async function rest() {
   await call("switch.turn_off", "switch.office_desk");
   // The arc lamp's bulb is only reachable while its plug is on.
   await call("switch.turn_on", "switch.living_arc_plug");
-  await call("input_boolean.turn_off", "input_boolean.guest_mode");
+  await call("input_boolean.turn_off", ["input_boolean.guest_mode", "input_boolean.holiday_mode"]);
+  await call("automation.turn_on", "all");
 }

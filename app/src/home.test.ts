@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { allDevices, AWAY, doorMarks, GUEST_MODE, rooms, scenes } from "./home";
+import { allDevices, AWAY, doorMarks, GUEST_MODE, HOLIDAY_MODE, rooms, routines, scenes, WAKE_TIME } from "./home";
 
 const plan = readFileSync(new URL("../../docs/plan.md", import.meta.url), "utf8");
 
@@ -23,7 +23,15 @@ describe("home.ts matches docs/plan.md", () => {
 
   it("uses exactly the device entity ids of the naming convention", () => {
     expect(ids(paired).length).toBeGreaterThan(0);
-    expect(allDevices.map((device) => device.id).sort()).toEqual(ids(paired).sort());
+    const used = allDevices.flatMap((device) => (device.power ? [device.id, device.power] : [device.id]));
+    expect(used.sort()).toEqual(ids(paired).sort());
+  });
+
+  it("has a toggle for every routine, and only for routines the plan names", () => {
+    const planned = ids(defined).filter((id) => id.startsWith("automation."));
+    expect(planned.length).toBeGreaterThan(0);
+    expect(routines.map((routine) => routine.id).sort()).toEqual(planned.sort());
+    expect(ids(defined)).toEqual(expect.arrayContaining([WAKE_TIME, HOLIDAY_MODE, GUEST_MODE]));
   });
 
   it("has a button for every scene script, and only for scenes the plan names", () => {

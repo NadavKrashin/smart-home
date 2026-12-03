@@ -2,6 +2,7 @@ import { signal } from "@preact/signals";
 import { useCallback, useState } from "preact/hooks";
 import { FloorPlan } from "./components/FloorPlan";
 import { RoomSheet } from "./components/RoomSheet";
+import { Routines } from "./components/Routines";
 import { SceneGrid, SceneRow } from "./components/Scenes";
 import { StatusList } from "./components/StatusList";
 import { entities, loaded, notice, signIn, signOut, status } from "./hass";
@@ -13,6 +14,7 @@ import { degrees, lightsOn } from "./model";
 const SCREENS = [
   { id: "home", name: "Home" },
   { id: "scenes", name: "Scenes" },
+  { id: "routines", name: "Routines" },
 ] as const;
 type ScreenId = (typeof SCREENS)[number]["id"];
 
@@ -108,13 +110,13 @@ function Dashboard() {
         </span>
       </header>
       <Banners />
-      {screen.value === "home" ? (
-        <Home />
-      ) : (
+      {screen.value === "home" && <Home />}
+      {screen.value === "scenes" && (
         <main class="scenes-screen">
           <SceneGrid />
         </main>
       )}
+      {screen.value === "routines" && <Routines />}
       {notice.value && (
         <p class="notice" role="status">
           {notice.value}

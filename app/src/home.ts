@@ -21,6 +21,8 @@ export interface Device {
   id: string;
   kind: Kind;
   label: string;
+  /** A plug's power reading, if it has one. */
+  power?: string;
 }
 
 /** Centimetres. Origin at the kitchen's inner north-west corner, x east, y south. */
@@ -44,7 +46,12 @@ export interface Room {
 }
 
 const r = (x0: number, x1: number, y0: number, y1: number): Rect => ({ x0, x1, y0, y1 });
-const d = (id: string, kind: Kind, label: string): Device => ({ id, kind, label });
+const d = (id: string, kind: Kind, label: string, extra: Partial<Device> = {}): Device => ({
+  id,
+  kind,
+  label,
+  ...extra,
+});
 
 export const rooms: Room[] = [
   {
@@ -144,7 +151,7 @@ export const homeDevices: Device[] = [
   d("vacuum.roborock", "vacuum", "Vacuum"),
   d("person.nadav", "person", "Nadav"),
   // The plan does not say which room the washing machine is in.
-  d("switch.laundry_washer", "plug", "Washer"),
+  d("switch.laundry_washer", "plug", "Washer", { power: "sensor.laundry_washer_power" }),
 ];
 
 export const allDevices: Device[] = [...rooms.flatMap((room) => room.devices), ...homeDevices];
@@ -175,6 +182,117 @@ export const scenes: Scene[] = [
   { id: "script.scene_welcome", name: "Welcome", does: "Entrance and hallway on, then Evening" },
   { id: GUEST_MODE, name: "Guest mode", does: "While on, Away does nothing and the vacuum waits", toggle: true },
 ];
+
+export interface Routine {
+  /** `automation.*`, defined in ha-config/packages. */
+  id: string;
+  name: string;
+  /** One plain line: what it does and when. */
+  does: string;
+  /** Switching it off asks first. */
+  safety?: boolean;
+}
+
+export const WAKE_TIME = "input_datetime.wake_time";
+export const HOLIDAY_MODE = "input_boolean.holiday_mode";
+
+// Every automation of plan.md section 4, grouped by where it happens. The
+// logic is in ha-config/packages; the app only switches them on and off.
+export const routineGroups: { place: string; routines: Routine[] }[] = [
+  {
+    place: "Living room",
+    routines: [
+      { id: "automation.living_sunset", name: "Sunset", does: "Evening at sunset, when someone is home" },
+      { id: "automation.living_curtains_at_dusk", name: "Curtains at dusk", does: "Curtains close 30 minutes after sunset" },
+      { id: "automation.living_sofa_button", name: "Sofa button", does: "Press: Movie. Twice: Dinner. Hold: all lights off" },
+      { id: "automation.living_too_warm", name: "Too warm", does: "Above 27° with someone home, the AC cools to 24°" },
+    ],
+  },
+  {
+    place: "Bedroom",
+    routines: [
+      {
+        id: "automation.master_wake_up",
+        name: "Wake up",
+        does: "Morning at your wake time, fading up over 15 minutes. Curtain opens Sunday to Thursday",
+      },
+      {
+        id: "automation.master_nightstand_button",
+        name: "Nightstand button",
+        does: "Press: Good night. Twice: reading light. Hold: all lights off",
+      },
+    ],
+  },
+  {
+    place: "Corridor and entrance",
+    routines: [
+      {
+        id: "automation.corridor_night_path",
+        name: "Night path",
+        does: "Corridor motion from 23:00 to sunrise: light at 10%, off two minutes later",
+      },
+      { id: "automation.entrance_button", name: "Entrance button", does: "Press: Away. Hold: all lights off" },
+      { id: "automation.entrance_welcome", name: "Welcome", does: "Front door opens after dark and nobody was home: Welcome" },
+    ],
+  },
+  {
+    place: "Office",
+    routines: [
+      { id: "automation.office_motion_focus", name: "Focus on motion", does: "Motion on workdays, 9 to 6: Focus" },
+      { id: "automation.office_idle_off", name: "Idle off", does: "15 minutes without motion: light and desk plug off" },
+    ],
+  },
+  {
+    place: "Mamad",
+    routines: [
+      {
+        id: "automation.guest_shelter_alert",
+        name: "Home Front alert",
+        does: "Alert: mamad and corridor lights full, and a message. Early warning: a message",
+        safety: true,
+      },
+    ],
+  },
+  {
+    place: "Balcony",
+    routines: [
+      {
+        id: "automation.balcony_door_pauses_ac",
+        name: "Door pauses the AC",
+        does: "Door open 5 minutes with the AC on: it pauses until the door closes",
+      },
+      {
+        id: "automation.balcony_watering_reminder",
+        name: "Watering reminder",
+        does: "Every three days at 18:00, unless it rained in the last day",
+      },
+    ],
+  },
+  {
+    place: "Chores",
+    routines: [
+      { id: "automation.laundry_done", name: "Laundry done", does: "A message when the washer finishes" },
+      {
+        id: "automation.vacuum_needs_attention",
+        name: "Vacuum needs you",
+        does: "A message when the vacuum stops with a problem",
+      },
+    ],
+  },
+  {
+    place: "Whole home",
+    routines: [
+      { id: "automation.home_away", name: "Leaving home", does: "Away when your phone leaves home, unless Guest mode is on" },
+      {
+        id: "automation.home_holiday_lights",
+        name: "Holiday lights",
+        does: "In Holiday mode, lamps come on in the evening and go off late, at varied times",
+      },
+    ],
+  },
+];
+
+export const routines: Routine[] = routineGroups.flatMap((group) => group.routines);
 
 /** The room the Home Front alert routine lights up (the shelter). */
 export const SHELTER_ROOM = "guest";
