@@ -19,9 +19,11 @@ How a check is written:
 - Time cannot be faked. A routine that starts at a time is started with
   `t.trigger`, which still checks its conditions, and a time window (night,
   work hours, the sun) is overwritten for the moment with `t.forced`.
-- An overwritten state lasts until the entity next reports its own (the sun
-  does every few minutes). If that happens in the middle of a check, the check
-  cannot be trusted: it is run once more (`Disturbed`).
+- An overwritten state lasts until the entity next reports its own, and
+  `sun.sun` does every 15 seconds. If that happens inside a `t.forced` block,
+  the check cannot be trusted and is run once more (`Disturbed`). The second
+  run starts just after the entity reported, so keep a block that overwrites
+  the sun to a few seconds and it always gets through.
 """
 
 from __future__ import annotations
@@ -165,22 +167,25 @@ class Tester:
 
     def __init__(self, bench: Bench) -> None:
         self.bench = bench
+        self.current = ""  # the check that is running, for failure messages
+        # Results of the check that is running. The runner prints and keeps
+        # them when the check ends, or drops them if it has to run again.
+        self.lines: list[str] = []
         self.failures: list[str] = []
         self.skipped: list[str] = []
-        self.current = ""  # the check that is running, for failure messages
 
     # --- Results
 
     def passed(self, label: str) -> None:
-        print(f"  ok   {label}")
+        self.lines.append(f"  ok   {label}")
 
     def failed(self, label: str, detail: str) -> None:
-        print(f"  FAIL {label}")
+        self.lines.append(f"  FAIL {label}")
         self.failures.append(f"{self.current}: {label}: {detail}")
 
     def skip(self, label: str, reason: str) -> None:
         """Say that something was not checked, and why."""
-        print(f"  skip {label} ({reason})")
+        self.lines.append(f"  skip {label} ({reason})")
         self.skipped.append(f"{self.current}: {label} ({reason})")
 
     # --- Reading
@@ -429,22 +434,28 @@ def uncovered() -> list[str]:
     return [e for e in planned_entities() if e.startswith(MUST_BE_COVERED) and e not in covered]
 
 
-def _run_one(registered: Check, tester: Tester) -> None:
-    """Run one check from a resting bench; once more if the bench disturbed it."""
+def _run_one(registered: Check, tester: Tester) -> tuple[list[str], list[str]]:
+    """Run one check from a resting bench, once more if the bench disturbed it.
+
+    Prints its lines and returns its (failures, skipped steps).
+    """
+    print(f"{registered.name}:")
+    tester.current = registered.name
     for attempt in (1, 2):
-        failures, skipped = len(tester.failures), len(tester.skipped)
+        tester.lines, tester.failures, tester.skipped = [], [], []
         try:
             tester.reset()
             registered.run(tester)
         except Disturbed as error:
             if attempt == 1:
-                print(f"  again: {error}; the lines above do not count")
-                del tester.failures[failures:], tester.skipped[skipped:]
+                print(f"  again ({error})")
                 continue
             tester.failed("the check ran undisturbed", f"twice: {error}")
         except Exception as error:  # noqa: BLE001  (one broken check must not hide the others)
             tester.failed("the check ran to its end", f"{type(error).__name__}: {error}")
-        return
+        break
+    print("\n".join(tester.lines))
+    return tester.failures, tester.skipped
 
 
 def run(bench: Bench, only: str | None = None) -> int:
@@ -454,22 +465,21 @@ def run(bench: Bench, only: str | None = None) -> int:
         print(f"No check matches {only!r}.")
         return 2
 
-    tester = Tester(bench)
-    for registered in selected:
-        tester.current = registered.name
-        print(f"{registered.name}:")
-        _run_one(registered, tester)
-    tester.current = "after the last check"
-    try:
-        tester.reset()
-    except Exception as error:  # noqa: BLE001
-        tester.failed("the bench is back at rest", f"{type(error).__name__}: {error}")
-
     # Always checked, whatever was selected: a scene or routine without a check is a hole.
     failures = [f"No check covers {entity_id}: add one to bench/checks.py" for entity_id in uncovered()]
-    failures += tester.failures
+    skipped: list[str] = []
 
-    print(f"\n{len(selected)} check(s) run" + (f", {len(tester.skipped)} step(s) skipped" if tester.skipped else ""))
+    tester = Tester(bench)
+    for registered in selected:
+        failed_here, skipped_here = _run_one(registered, tester)
+        failures += failed_here
+        skipped += skipped_here
+    try:
+        tester.reset()
+    except Exception as error:  # noqa: BLE001  (still print the summary)
+        failures.append(f"After the last check: the bench did not go back to rest: {type(error).__name__}: {error}")
+
+    print(f"\n{len(selected)} check(s) run" + (f", {len(skipped)} step(s) skipped" if skipped else ""))
     if failures:
         print(f"{len(failures)} failure(s):")
         for failure in failures:
