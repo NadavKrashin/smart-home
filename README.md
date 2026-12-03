@@ -43,14 +43,17 @@ Home Assistant. The Home Assistant version is pinned in that compose file.
 
 `make smoke` reads the expected entity ids straight out of the naming
 convention in `docs/plan.md`, so a name added to the plan fails the test until
-the bench has it.
+the bench has it. It then runs every scene and checks what it did.
 
 ## The app
 
-A calm, dark dashboard built around the floor plan. So far it is read-only
-(milestone 2): sign in, see the apartment live. Rooms warm up when their lights
-are on; doors, motion, the AC, the vacuum and Home Front alerts show as small
-marks; tapping a room lists what is in it.
+A calm, dark dashboard built around the floor plan. Sign in and see the
+apartment live: rooms warm up when their lights are on; doors, motion, the AC,
+the vacuum and Home Front alerts show as small marks.
+
+Tap a room to change it: lights (on, brightness, warmth), curtains, the AC
+(mode, temperature) and plugs. The nine scenes are a row of buttons on the Home
+screen and large buttons, with what each one does, on the Scenes screen.
 
 ```sh
 make dev          # dev server with hot reload on http://localhost:5173, using the bench
@@ -64,8 +67,12 @@ http://localhost:8123/local/home/index.html. Sign in with `bench` / `bench`.
 
 How it works:
 
-- No backend. The app logs in with Home Assistant's own login page (OAuth) and
-  reads live states over Home Assistant's WebSocket API.
+- No backend. The app logs in with Home Assistant's own login page (OAuth),
+  reads live states over Home Assistant's WebSocket API and sends actions back
+  the same way. It shows what Home Assistant reports, never a guess.
+- A scene is a script on the hub (`ha-config/packages/scenes.yaml`). The app,
+  Siri and the routines all start the same script, so a scene behaves the same
+  wherever it is started. `make smoke` runs each one on the bench.
 - `app/src/home.ts` describes the apartment: rooms, rectangles, devices. A unit
   test compares it with the naming convention and the coordinate table in
   `docs/plan.md`, so the two cannot drift apart.

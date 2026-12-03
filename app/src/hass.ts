@@ -1,7 +1,8 @@
 // Connection to Home Assistant: sign-in, live entity states, reconnects.
 //
-// The app has no backend. It logs in with Home Assistant's own OAuth flow and
-// reads states over the WebSocket API. Components read the signals below.
+// The app has no backend. It logs in with Home Assistant's own OAuth flow,
+// reads states over the WebSocket API and sends actions back the same way.
+// Components read the signals below and change things with `call`.
 
 import { signal } from "@preact/signals";
 import {
@@ -9,6 +10,7 @@ import {
   type AuthData,
   type Connection,
   type HassEntities,
+  callService,
   createConnection,
   ERR_INVALID_AUTH,
   ERR_INVALID_AUTH_CALLBACK,
@@ -29,6 +31,8 @@ export const entities = signal<HassEntities>({});
 export const loaded = signal(false);
 /** Wall clock, refreshed twice a minute, for "5 min ago" texts. */
 export const now = signal(Date.now());
+/** One line shown for a few seconds when an action could not be carried out. */
+export const notice = signal<string | null>(null);
 
 // In production the app is served by Home Assistant itself, so the hub is this
 // origin. `npm run dev` runs on another port and talks to the test bench.
@@ -70,6 +74,7 @@ function toSignedOut() {
   cleanCallbackUrl();
   entities.value = {};
   loaded.value = false;
+  notice.value = null;
   status.value = "signed-out";
 }
 
@@ -105,6 +110,43 @@ async function connect() {
     loaded.value = true;
   });
   status.value = "online";
+}
+
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function say(text: string) {
+  notice.value = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {
+    notice.value = null;
+  }, 5000);
+}
+
+/**
+ * Run a Home Assistant action on one or more entities, e.g.
+ * `call("light.turn_on", "light.dining_pendant", { brightness_pct: 40 })`.
+ *
+ * The UI does not guess the result: it changes when Home Assistant reports the
+ * new state. A failure shows one line and resolves to false.
+ */
+export async function call(
+  action: string,
+  entityId: string | string[],
+  data: Record<string, unknown> = {},
+): Promise<boolean> {
+  if (!connection || status.value !== "online") {
+    say("Hub offline. Nothing was changed.");
+    return false;
+  }
+  const [domain, service] = action.split(".");
+  try {
+    await callService(connection, domain, service, data, { entity_id: entityId });
+    return true;
+  } catch (err) {
+    const reason = typeof err === "object" && err !== null && "message" in err ? String(err.message) : null;
+    say(reason ? `That did not work: ${reason}` : "Could not reach the hub. Nothing was changed.");
+    return false;
+  }
 }
 
 /** Called once at startup. */

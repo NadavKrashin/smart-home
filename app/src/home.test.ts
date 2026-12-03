@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { allDevices, doorMarks, rooms } from "./home";
+import { allDevices, AWAY, doorMarks, GUEST_MODE, rooms, scenes } from "./home";
 
 const plan = readFileSync(new URL("../../docs/plan.md", import.meta.url), "utf8");
 
@@ -16,10 +16,24 @@ function section(title: string): string {
 }
 
 describe("home.ts matches docs/plan.md", () => {
-  it("uses exactly the entity ids of the naming convention", () => {
-    const planned = [...section("Naming convention").matchAll(/`([a-z_]+\.[a-z0-9_]+)`/g)].map((match) => match[1]);
-    expect(planned.length).toBeGreaterThan(0);
-    expect(allDevices.map((device) => device.id).sort()).toEqual([...new Set(planned)].sort());
+  // The convention lists the paired devices first, then, under a "####"
+  // heading, the entities that ha-config/ defines itself (scenes, helpers).
+  const [paired, defined = ""] = section("Naming convention").split(/^#### .*$/m);
+  const ids = (text: string) => [...new Set([...text.matchAll(/`([a-z_]+\.[a-z0-9_]+)`/g)].map((match) => match[1]))];
+
+  it("uses exactly the device entity ids of the naming convention", () => {
+    expect(ids(paired).length).toBeGreaterThan(0);
+    expect(allDevices.map((device) => device.id).sort()).toEqual(ids(paired).sort());
+  });
+
+  it("has a button for every scene script, and only for scenes the plan names", () => {
+    const planned = ids(defined);
+    const scripts = planned.filter((id) => id.startsWith("script.scene_"));
+    expect(scripts.length).toBe(8);
+    expect(scenes.filter((scene) => !scene.toggle).map((scene) => scene.id).sort()).toEqual(scripts.sort());
+    expect(scenes.filter((scene) => scene.toggle).map((scene) => scene.id)).toEqual([GUEST_MODE]);
+    expect(planned).toContain(GUEST_MODE);
+    expect(scenes.map((scene) => scene.id)).toContain(AWAY);
   });
 
   it("lists every device once", () => {

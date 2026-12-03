@@ -1,10 +1,26 @@
+import { signal } from "@preact/signals";
 import { useCallback, useState } from "preact/hooks";
 import { FloorPlan } from "./components/FloorPlan";
 import { RoomSheet } from "./components/RoomSheet";
+import { SceneGrid, SceneRow } from "./components/Scenes";
 import { StatusList } from "./components/StatusList";
-import { entities, loaded, signIn, signOut, status } from "./hass";
+import { entities, loaded, notice, signIn, signOut, status } from "./hass";
 import { type Room, rooms } from "./home";
 import { degrees, lightsOn } from "./model";
+
+// Which screen is showing lives in the address (#scenes), so the browser's
+// back button and a reload both do what you expect.
+const SCREENS = [
+  { id: "home", name: "Home" },
+  { id: "scenes", name: "Scenes" },
+] as const;
+type ScreenId = (typeof SCREENS)[number]["id"];
+
+const readScreen = (): ScreenId => SCREENS.find((s) => `#${s.id}` === location.hash)?.id ?? "home";
+const screen = signal<ScreenId>(readScreen());
+window.addEventListener("hashchange", () => {
+  screen.value = readScreen();
+});
 
 function SignIn() {
   return (
@@ -52,21 +68,12 @@ function Banners() {
   );
 }
 
-function Dashboard() {
+function Home() {
   const [selected, setSelected] = useState<Room | null>(null);
   const close = useCallback(() => setSelected(null), []);
   return (
-    <div class="app" data-status={status.value} data-loaded={loaded.value}>
-      <header class="top">
-        <div>
-          <h1>Home</h1>
-          <Summary />
-        </div>
-        <span class="link" data-status={status.value}>
-          {status.value === "online" ? "Live" : status.value === "offline" ? "Offline" : "Connecting"}
-        </span>
-      </header>
-      <Banners />
+    <>
+      <SceneRow />
       <main class="layout">
         <FloorPlan onSelect={setSelected} />
         <aside class="side">
@@ -77,6 +84,42 @@ function Dashboard() {
         </aside>
       </main>
       {selected && <RoomSheet room={selected} onClose={close} />}
+    </>
+  );
+}
+
+function Dashboard() {
+  return (
+    <div class="app" data-status={status.value} data-loaded={loaded.value}>
+      <header class="top">
+        <div>
+          <h1>Home</h1>
+          <Summary />
+        </div>
+        <nav class="tabs" aria-label="Screens">
+          {SCREENS.map((item) => (
+            <a key={item.id} href={`#${item.id}`} aria-current={screen.value === item.id ? "page" : undefined}>
+              {item.name}
+            </a>
+          ))}
+        </nav>
+        <span class="link" data-status={status.value}>
+          {status.value === "online" ? "Live" : status.value === "offline" ? "Offline" : "Connecting"}
+        </span>
+      </header>
+      <Banners />
+      {screen.value === "home" ? (
+        <Home />
+      ) : (
+        <main class="scenes-screen">
+          <SceneGrid />
+        </main>
+      )}
+      {notice.value && (
+        <p class="notice" role="status">
+          {notice.value}
+        </p>
+      )}
     </div>
   );
 }

@@ -39,7 +39,7 @@ async function token(): Promise<string> {
 }
 
 /** Call a Home Assistant action, e.g. call("light.turn_on", "light.dining_pendant", { brightness_pct: 40 }). */
-export async function call(service: string, entityId: string, data: Record<string, unknown> = {}) {
+export async function call(service: string, entityId: string | string[], data: Record<string, unknown> = {}) {
   const [domain, name] = service.split(".");
   const response = await fetch(`${HASS}/api/services/${domain}/${name}`, {
     method: "POST",
@@ -47,6 +47,20 @@ export async function call(service: string, entityId: string, data: Record<strin
     body: JSON.stringify({ entity_id: entityId, ...data }),
   });
   if (!response.ok) throw new Error(`${service} on ${entityId}: ${response.status} ${await response.text()}`);
+}
+
+export interface BenchState {
+  state: string;
+  attributes: Record<string, unknown>;
+}
+
+/** What Home Assistant itself says an entity is doing, read past the app. */
+export async function state(entityId: string): Promise<BenchState> {
+  const response = await fetch(`${HASS}/api/states/${entityId}`, {
+    headers: { Authorization: `Bearer ${await token()}` },
+  });
+  if (!response.ok) throw new Error(`${entityId}: ${response.status} ${await response.text()}`);
+  return (await response.json()) as BenchState;
 }
 
 /** Flip one of the bench's "Bench: ..." helpers. */
@@ -66,4 +80,28 @@ export async function signIn(page: Page) {
   await page.locator('input[name="password"]').press("Enter");
   await page.waitForURL(/\/local\/home\//);
   await expect(page.locator(".link")).toHaveText("Live");
+}
+
+const LIGHTS = [
+  "light.living_arc_lamp",
+  "light.living_mushroom_lamp",
+  "light.living_tv_backlight",
+  "light.govee_floor_lamp",
+  "light.dining_pendant",
+  "light.corridor_ceiling",
+  "light.entrance_ceiling",
+  "light.master_bedside_left",
+  "light.master_bedside_right",
+  "light.office_ceiling",
+  "light.guest_ceiling",
+];
+
+/** Everything the app can change, back to rest: lights and plugs off, curtains open, AC off. */
+export async function rest() {
+  await call("light.turn_off", LIGHTS);
+  await call("cover.open_cover", ["cover.living_curtain_left", "cover.living_curtain_right"]);
+  await call("climate.set_temperature", "climate.living_ac", { temperature: 24 });
+  await call("climate.set_hvac_mode", "climate.living_ac", { hvac_mode: "off" });
+  await call("switch.turn_off", ["switch.office_desk", "switch.living_arc_plug"]);
+  await call("input_boolean.turn_off", "input_boolean.guest_mode");
 }

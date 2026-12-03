@@ -48,9 +48,10 @@ Section 5 is the build brief and its milestones.
 
 ## Status
 
-Milestones 1 (test bench) and 2 (read-only dashboard) are done. Next: 3
-(control). "Talk to your home" is milestone 6, built after deploy; don't fold
-it into earlier milestones.
+Milestones 1 (test bench), 2 (read-only dashboard) and 3 (control: lights,
+curtains, AC, plugs and scenes from the app) are done. Next: 4 (routines as
+code). "Talk to your home" is milestone 6, built after deploy; don't fold it
+into earlier milestones.
 
 ## Open questions (ask when relevant)
 
@@ -58,6 +59,14 @@ it into earlier milestones.
 - Exact Govee floor lamp model, and whether it and the T2 offer LAN control.
 - Does the mamad have its own AC unit?
 - TV model (for the "pause TV" step in the alert routine).
+- The arc lamp has both a smart bulb (`light.living_arc_lamp`) and a smart plug
+  (`switch.living_arc_plug`). Plug off means the bulb is unreachable. Scenes
+  only use the bulb; should anything switch the plug?
+- Section 4 has master-bedroom curtains opening at wake time, but the only
+  curtain motors are the two in the living room.
+- Good night says "bedside lamp" without a side; the scene uses both.
+- The iPhone's notify action name (exists once the Companion app is installed);
+  `script.notify_nadav` needs it to reach the phone.
 
 ## Commands
 
@@ -70,7 +79,8 @@ All of these run against the local test bench, never the real hub.
 - `make lint`: yamllint.
 - `make check`: Home Assistant config check, for `ha-config/` alone and for the bench.
 - `make smoke`: restart the bench, then check that every entity id in plan.md's
-  naming convention exists and that the fake devices respond.
+  naming convention exists, that the fake devices respond and that every scene
+  does what the plan says.
 - `make press BUTTON=sofa PRESS=double`: simulate a button press.
 - `make dev`: app dev server (hot reload) on http://localhost:5173, using the bench.
 - `make app-build` / `make app-test`: build the app into `app/dist` / run its unit tests.
@@ -83,10 +93,19 @@ Not created yet: `make deploy` (milestone 5).
 App notes:
 
 - `app/src/home.ts` is the apartment model (rooms, rectangles, devices).
-  `home.test.ts` fails if it differs from plan.md's naming convention or
-  coordinate table, so change the plan first.
+  `home.test.ts` fails if it differs from plan.md's naming convention (devices
+  and scenes) or coordinate table, so change the plan first.
 - `app/src/model.ts` holds all state-to-text/colour logic as pure functions;
   put new display logic there and unit test it.
+- `app/src/hass.ts` `call(action, entityId, data)` is the only way the app
+  changes anything. The UI is not optimistic: it shows what Home Assistant
+  reports back. Controls are disabled while offline or unavailable.
+- Scenes are scripts, `script.scene_<name>`, in `ha-config/packages/scenes.yaml`;
+  the app starts them with `script.turn_on` and holds no scene logic. Levels the
+  plan does not give are marked `chosen` there. `make smoke` runs every scene
+  on the bench and checks the result.
+- Messages go through `script.notify_nadav` (helpers.yaml), never a notify
+  action directly.
 - Home Assistant does not serve a directory index: the app's URL is
   `/local/home/index.html`, not `/local/home/`.
 - Home Assistant serves `/local/` files with a 31-day cache. `make deploy`

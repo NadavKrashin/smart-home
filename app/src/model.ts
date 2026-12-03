@@ -189,3 +189,112 @@ export function describe(device: Device, entity: HassEntity | undefined, nowMs: 
       return { text: sentence(state), tone: "idle" };
   }
 }
+
+// --- Controls ---------------------------------------------------------------
+// What a control shows and what it may send, read from the entity's own
+// attributes so real devices and the bench's fakes behave the same.
+
+/** Can be commanded. `unknown` counts: the first command gives it a state. */
+export const canControl = (entity: HassEntity | undefined): entity is HassEntity =>
+  entity !== undefined && entity.state !== "unavailable";
+
+export interface LightControl {
+  on: boolean;
+  /** 1-100, null while off. */
+  brightness: number | null;
+  kelvin: number | null;
+  minKelvin: number;
+  maxKelvin: number;
+  dimmable: boolean;
+  /** Has a warm-to-cool white range. Colour is never offered (plan.md: warm white only). */
+  tunable: boolean;
+}
+
+export function lightControl(entity: HassEntity): LightControl {
+  const { attributes } = entity;
+  const modes: string[] = Array.isArray(attributes.supported_color_modes) ? attributes.supported_color_modes : [];
+  const on = entity.state === "on";
+  return {
+    on,
+    brightness:
+      on && typeof attributes.brightness === "number"
+        ? Math.max(1, Math.round((attributes.brightness / 255) * 100))
+        : null,
+    kelvin: on && typeof attributes.color_temp_kelvin === "number" ? attributes.color_temp_kelvin : null,
+    minKelvin: typeof attributes.min_color_temp_kelvin === "number" ? attributes.min_color_temp_kelvin : 2200,
+    maxKelvin: typeof attributes.max_color_temp_kelvin === "number" ? attributes.max_color_temp_kelvin : 6500,
+    dimmable: modes.some((mode) => mode !== "onoff"),
+    tunable: modes.includes("color_temp"),
+  };
+}
+
+// Home Assistant's CoverEntityFeature bits.
+const COVER_SET_POSITION = 4;
+const COVER_STOP = 8;
+
+export interface CoverControl {
+  /** 0 = closed, 100 = open; null if the cover does not report it. */
+  position: number | null;
+  closed: boolean;
+  fullyOpen: boolean;
+  moving: boolean;
+  canSetPosition: boolean;
+  canStop: boolean;
+}
+
+export function coverControl(entity: HassEntity): CoverControl {
+  const { state, attributes } = entity;
+  const features = typeof attributes.supported_features === "number" ? attributes.supported_features : 0;
+  const position = typeof attributes.current_position === "number" ? attributes.current_position : null;
+  return {
+    position,
+    closed: state === "closed",
+    fullyOpen: state === "open" && (position === null || position >= 100),
+    moving: state === "opening" || state === "closing",
+    canSetPosition: (features & COVER_SET_POSITION) !== 0,
+    canStop: (features & COVER_STOP) !== 0,
+  };
+}
+
+const MODE_ORDER = ["off", "cool", "heat", "heat_cool", "auto", "dry", "fan_only"];
+const MODE_LABELS: Record<string, string> = {
+  off: "Off",
+  cool: "Cool",
+  heat: "Heat",
+  heat_cool: "Auto",
+  auto: "Auto",
+  dry: "Dry",
+  fan_only: "Fan",
+};
+
+export const modeLabel = (mode: string) => MODE_LABELS[mode] ?? sentence(mode);
+
+export interface ClimateControl {
+  mode: string;
+  /** The modes the unit offers, Off first. */
+  modes: string[];
+  target: number | null;
+  min: number;
+  max: number;
+  step: number;
+}
+
+export function climateControl(entity: HassEntity): ClimateControl {
+  const { attributes } = entity;
+  const offered: string[] = Array.isArray(attributes.hvac_modes) ? attributes.hvac_modes : [];
+  const rank = (mode: string) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
+  return {
+    mode: entity.state,
+    modes: [...offered].sort((a, b) => rank(a) - rank(b)),
+    target: typeof attributes.temperature === "number" ? attributes.temperature : null,
+    min: typeof attributes.min_temp === "number" ? attributes.min_temp : 16,
+    max: typeof attributes.max_temp === "number" ? attributes.max_temp : 30,
+    step: typeof attributes.target_temp_step === "number" && attributes.target_temp_step > 0 ? attributes.target_temp_step : 1,
+  };
+}
+
+/** The target one step warmer (+1) or cooler (-1), kept inside the unit's range. */
+export function stepTarget(control: ClimateControl, from: number, direction: 1 | -1): number {
+  const next = Math.round((from + direction * control.step) / control.step) * control.step;
+  return Math.min(control.max, Math.max(control.min, next));
+}

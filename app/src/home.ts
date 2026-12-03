@@ -1,7 +1,7 @@
 // The apartment: rooms, their floor plan rectangles and the devices in them.
 //
-// Everything here comes from docs/plan.md (floor plan coordinates and naming
-// convention). home.test.ts fails if this file and the plan disagree, so a
+// Everything here comes from docs/plan.md (floor plan coordinates, naming
+// convention and scenes). home.test.ts fails if this file and the plan disagree, so a
 // change starts in the plan, not here.
 
 export type Kind =
@@ -147,6 +147,33 @@ export const homeDevices: Device[] = [
 ];
 
 export const allDevices: Device[] = [...rooms.flatMap((room) => room.devices), ...homeDevices];
+
+export interface Scene {
+  /** `script.scene_*` (run it) or, for Guest mode, an `input_boolean` (switch it). */
+  id: string;
+  name: string;
+  /** One line: what it does when started from the app. */
+  does: string;
+  /** A switch that stays on, not a button. */
+  toggle?: boolean;
+}
+
+export const GUEST_MODE = "input_boolean.guest_mode";
+export const AWAY = "script.scene_away";
+
+// The nine scenes of plan.md section 4, in its order. What each one does is
+// written in ha-config/packages/scenes.yaml; the app only starts them.
+export const scenes: Scene[] = [
+  { id: "script.scene_morning", name: "Morning", does: "Bedroom lamps on, curtains open, living room to soft daylight" },
+  { id: "script.scene_evening", name: "Evening", does: "Lamps warm, TV backlight on, curtains closed once it is dark" },
+  { id: "script.scene_dinner", name: "Dinner", does: "Dining pendant 40%, living lamps 30%, TV light off" },
+  { id: "script.scene_movie", name: "Movie", does: "Curtains closed, only the TV backlight and the arc lamp at 10%" },
+  { id: "script.scene_focus", name: "Focus", does: "Office light cool and full, desk plug on" },
+  { id: "script.scene_good_night", name: "Good night", does: "Everything off, bedside lamps for two minutes" },
+  { id: AWAY, name: "Away", does: "Lights and AC off, vacuum runs if it has not today" },
+  { id: "script.scene_welcome", name: "Welcome", does: "Entrance and hallway on, then Evening" },
+  { id: GUEST_MODE, name: "Guest mode", does: "While on, Away does nothing and the vacuum waits", toggle: true },
+];
 
 /** The room the Home Front alert routine lights up (the shelter). */
 export const SHELTER_ROOM = "guest";

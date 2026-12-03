@@ -1,7 +1,21 @@
 import type { HassEntities, HassEntity } from "home-assistant-js-websocket";
 import { describe as suite, expect, it } from "vitest";
 import { type Device, rooms } from "./home";
-import { ago, degrees, describe, lightsOn, roomFill, roomLight, tint } from "./model";
+import {
+  ago,
+  canControl,
+  climateControl,
+  coverControl,
+  degrees,
+  describe,
+  lightControl,
+  lightsOn,
+  modeLabel,
+  roomFill,
+  roomLight,
+  stepTarget,
+  tint,
+} from "./model";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
 
@@ -142,4 +156,103 @@ suite("texts", () => {
       expect(describe(subject, undefined, NOW)).toEqual({ text: "Not set up", tone: "gone" });
     },
   );
+});
+
+suite("controls", () => {
+  it("can command anything that is not unavailable or missing", () => {
+    expect(canControl(entity("light.x", "off"))).toBe(true);
+    // An optimistic device before its first command.
+    expect(canControl(entity("light.x", "unknown"))).toBe(true);
+    expect(canControl(entity("light.x", "unavailable"))).toBe(false);
+    expect(canControl(undefined)).toBe(false);
+  });
+
+  it("reads a tunable white bulb", () => {
+    const bulb = lightControl(
+      entity("light.x", "on", {
+        brightness: 102,
+        color_temp_kelvin: 2700,
+        min_color_temp_kelvin: 2200,
+        max_color_temp_kelvin: 6500,
+        supported_color_modes: ["color_temp"],
+      }),
+    );
+    expect(bulb).toEqual({
+      on: true,
+      brightness: 40,
+      kelvin: 2700,
+      minKelvin: 2200,
+      maxKelvin: 6500,
+      dimmable: true,
+      tunable: true,
+    });
+  });
+
+  it("never shows 0% for a light that is on, and no levels for one that is off", () => {
+    const modes = { supported_color_modes: ["color_temp"] };
+    expect(lightControl(entity("light.x", "on", { ...modes, brightness: 1 })).brightness).toBe(1);
+    const off = lightControl(entity("light.x", "off", { ...modes, brightness: null, color_temp_kelvin: null }));
+    expect(off.on).toBe(false);
+    expect(off.brightness).toBeNull();
+    expect(off.kelvin).toBeNull();
+  });
+
+  it("offers only what the light can do, and never colour", () => {
+    const plain = lightControl(entity("light.x", "on", { supported_color_modes: ["onoff"] }));
+    expect([plain.dimmable, plain.tunable]).toEqual([false, false]);
+    const dimmer = lightControl(entity("light.x", "on", { supported_color_modes: ["brightness"] }));
+    expect([dimmer.dimmable, dimmer.tunable]).toEqual([true, false]);
+    // A colour strip (the Govee lights): brightness and white range, nothing else.
+    const strip = lightControl(entity("light.x", "on", { supported_color_modes: ["color_temp", "rgb"] }));
+    expect([strip.dimmable, strip.tunable]).toEqual([true, true]);
+    expect(Object.keys(strip).some((key) => /rgb|hue|colou?r$/i.test(key))).toBe(false);
+  });
+
+  it("reads a curtain", () => {
+    const open = coverControl(entity("cover.x", "open", { current_position: 100, supported_features: 15 }));
+    expect(open).toEqual({
+      position: 100,
+      closed: false,
+      fullyOpen: true,
+      moving: false,
+      canSetPosition: true,
+      canStop: true,
+    });
+    const half = coverControl(entity("cover.x", "open", { current_position: 50, supported_features: 15 }));
+    expect(half.fullyOpen).toBe(false);
+    const closing = coverControl(entity("cover.x", "closing", { current_position: 30, supported_features: 3 }));
+    expect([closing.moving, closing.canSetPosition, closing.canStop]).toEqual([true, false, false]);
+    // Open/close only, no position reported.
+    const simple = coverControl(entity("cover.x", "open", { supported_features: 3 }));
+    expect([simple.position, simple.fullyOpen]).toEqual([null, true]);
+  });
+
+  it("reads the AC, with Off first whatever order the unit reports", () => {
+    const ac = climateControl(
+      entity("climate.x", "cool", {
+        hvac_modes: ["heat", "cool", "off"],
+        temperature: 24,
+        min_temp: 16,
+        max_temp: 30,
+        target_temp_step: 1,
+      }),
+    );
+    expect(ac).toEqual({ mode: "cool", modes: ["off", "cool", "heat"], target: 24, min: 16, max: 30, step: 1 });
+    expect(ac.modes.map(modeLabel)).toEqual(["Off", "Cool", "Heat"]);
+    expect(modeLabel("fan_only")).toBe("Fan");
+    expect(modeLabel("something_new")).toBe("Something new");
+  });
+
+  it("steps the target temperature inside the unit's range", () => {
+    const ac = climateControl(
+      entity("climate.x", "cool", { temperature: 24, min_temp: 16, max_temp: 30, target_temp_step: 0.5 }),
+    );
+    expect(stepTarget(ac, 24, 1)).toBe(24.5);
+    expect(stepTarget(ac, 24, -1)).toBe(23.5);
+    expect(stepTarget(ac, 30, 1)).toBe(30);
+    expect(stepTarget(ac, 16, -1)).toBe(16);
+    // No step reported: whole degrees.
+    const bare = climateControl(entity("climate.x", "cool", { temperature: 24 }));
+    expect(stepTarget(bare, 24, 1)).toBe(25);
+  });
 });

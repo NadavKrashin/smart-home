@@ -74,6 +74,50 @@ button {
   gap: 16px;
 }
 
+.top > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Screens: two words in the header. The current one is simply brighter. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.tabs a {
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  transition:
+    color 200ms,
+    background 200ms;
+}
+
+.tabs a:hover {
+  color: var(--muted);
+}
+
+.tabs a[aria-current="page"] {
+  background: var(--room);
+  color: var(--text);
+}
+
+@media (max-width: 480px) {
+  .top {
+    flex-wrap: wrap;
+  }
+
+  .tabs {
+    order: 3;
+    width: 100%;
+    margin-left: -12px;
+  }
+}
+
 .top h1 {
   font-size: 1.5rem;
   font-weight: 600;
@@ -192,7 +236,9 @@ button {
 }
 
 /* Stale facts are shown, but quieter. */
-.app[data-status="offline"] .status-list {
+.app[data-status="offline"] .status-list,
+.app[data-status="offline"] .scene-row,
+.app[data-status="offline"] .scene-grid {
   opacity: 0.55;
 }
 
@@ -315,18 +361,38 @@ button {
 }
 
 .status-row,
-.sheet li {
+.row-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 16px;
+}
+
+.status-row,
+.sheet li {
   padding: 11px 0;
   border-bottom: 1px solid var(--line);
   font-size: 0.9375rem;
 }
 
+/* A row in a room: one line of facts, then its sliders if it has any. */
+.sheet li {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.row-head {
+  align-items: center;
+  min-height: 30px;
+}
+
+.row-head .value {
+  flex: 1;
+}
+
 .status-row dt,
-.sheet li > span:first-child {
+.row-name {
   color: var(--muted);
 }
 
@@ -422,8 +488,15 @@ button {
   font-weight: 600;
 }
 
-.sheet h3 {
+.sheet-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
   margin-top: 20px;
+}
+
+.sheet h3 {
   color: var(--faint);
   font-size: 0.75rem;
   font-weight: 500;
@@ -433,6 +506,353 @@ button {
 
 .sheet ul {
   list-style: none;
+}
+
+/* --- Controls -------------------------------------------------------------- */
+
+button:disabled,
+input:disabled {
+  cursor: default;
+}
+
+/* A small text button: "All off", "Open", "Close". */
+.action {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition:
+    border-color 200ms,
+    opacity 200ms;
+}
+
+.action:hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+.action:disabled {
+  opacity: 0.35;
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.toggle {
+  flex: none;
+  width: 48px;
+  height: 30px;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: #2a2b2e;
+  cursor: pointer;
+  transition:
+    background 250ms,
+    opacity 200ms;
+}
+
+.toggle-knob {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition:
+    transform 250ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    background 250ms;
+}
+
+.toggle[aria-checked="true"] {
+  background: color-mix(in srgb, var(--warm) 38%, #2a2b2e);
+}
+
+.toggle[aria-checked="true"] .toggle-knob {
+  transform: translateX(18px);
+  background: #f1dcbd;
+}
+
+.toggle:disabled {
+  opacity: 0.4;
+}
+
+/* Sliders are matte bars that fill up, not a thin line with a knob. */
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slider-label {
+  width: 76px;
+  flex: none;
+  color: var(--faint);
+  font-size: 0.8125rem;
+}
+
+.slider input {
+  --track: #232427;
+  --filled: color-mix(in srgb, var(--warm) 46%, #232427);
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  border-radius: 9px;
+  background: linear-gradient(to right, var(--filled) var(--fill), var(--track) var(--fill));
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  transition: opacity 200ms;
+}
+
+.slider[data-kind="position"] input {
+  --filled: #3a3b3f;
+}
+
+/* Warmth shows its whole range: amber on the left, neutral white on the right. */
+.slider[data-kind="warmth"] input {
+  background: linear-gradient(to right, rgb(226 150 78 / 0.55), rgb(236 208 164 / 0.5) 45%, rgb(226 230 236 / 0.45));
+}
+
+.slider input::-webkit-slider-thumb {
+  width: 5px;
+  height: 20px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--text);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.slider input::-moz-range-thumb {
+  width: 5px;
+  height: 20px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--text);
+}
+
+.slider input::-moz-range-track {
+  background: none;
+}
+
+.slider input:disabled {
+  opacity: 0.4;
+}
+
+.row-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: #101112;
+}
+
+.segmented button {
+  min-width: 56px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    background 200ms,
+    color 200ms;
+}
+
+.segmented button[aria-checked="true"] {
+  background: #2a2b2e;
+  color: var(--text);
+}
+
+.segmented button:disabled {
+  opacity: 0.4;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper button {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 200ms,
+    opacity 200ms;
+}
+
+.stepper button:hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+.stepper button:disabled {
+  opacity: 0.3;
+}
+
+.stepper output {
+  min-width: 56px;
+  text-align: center;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Scenes ---------------------------------------------------------------- */
+
+.scene {
+  border: 1px solid var(--line);
+  background: var(--room);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 300ms,
+    background 300ms,
+    opacity 200ms;
+}
+
+.scene:hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+/* Just started, still running, or (Guest mode) switched on. */
+.scene[data-active="true"] {
+  border-color: color-mix(in srgb, var(--warm) 60%, transparent);
+  background: color-mix(in srgb, var(--warm) 13%, var(--room));
+}
+
+.scene:disabled {
+  opacity: 0.4;
+}
+
+.scene-state {
+  color: var(--faint);
+  font-size: 0.8125rem;
+}
+
+.scene[data-active="true"] .scene-state {
+  color: var(--warm);
+}
+
+/* Home: one row. It scrolls sideways on a phone and wraps on a wide screen. */
+.scene-row {
+  display: flex;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 2px 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity var(--ease);
+}
+
+.scene-row::-webkit-scrollbar {
+  display: none;
+}
+
+.scene-row .scene {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+@media (min-width: 860px) {
+  .scene-row {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 2px 0;
+    overflow: visible;
+  }
+}
+
+/* Scenes screen: large buttons that also say what they do. */
+.scenes-screen {
+  flex: 1;
+}
+
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  gap: 12px;
+  transition: opacity var(--ease);
+}
+
+.scene-grid .scene {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 124px;
+  padding: 16px;
+  border-radius: 18px;
+  text-align: left;
+}
+
+@media (min-width: 620px) {
+  .scene-grid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+
+  .scene-grid .scene {
+    padding: 20px;
+  }
+}
+
+.scene-grid .scene-name {
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+
+.scene-does {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.scene-grid .scene-state {
+  margin-top: auto;
+}
+
+/* One line when an action could not be carried out. */
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #232427;
+  font-size: 0.9375rem;
+  transform: translateX(-50%);
+  animation: fade 200ms ease-out;
 }
 
 @keyframes fade {
