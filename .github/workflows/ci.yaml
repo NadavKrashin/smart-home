@@ -20,14 +20,24 @@ jobs:
       - run: pipx install yamllint
       - run: make lint
 
-  config:
-    name: Home Assistant config check and bench smoke test
+  test:
+    name: Config check, app tests, bench smoke test, browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: make check
+      - run: make app-test
       - run: make smoke
+      - name: Install the browser for the browser tests
+        run: npx playwright install --with-deps chromium
+        working-directory: app
+      - run: make e2e
       - name: Home Assistant log
         if: failure()
         run: cat bench/.run/home-assistant.log || true

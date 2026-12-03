@@ -3,13 +3,14 @@
 COMPOSE := docker compose -f bench/docker-compose.yaml
 BENCHCTL := python3 bench/benchctl.py
 
-.PHONY: help bench bench-down bench-reset bench-logs reload press lint check smoke test
+.PHONY: help bench bench-down bench-reset bench-logs reload press lint check smoke test \
+	dev app-build app-test e2e
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
 bench: ## Start the test bench at http://localhost:8123 (login bench / bench)
-	@mkdir -p bench/.run
+	@mkdir -p bench/.run app/dist
 	$(COMPOSE) up -d
 	@$(BENCHCTL) setup
 
@@ -24,7 +25,7 @@ bench-logs: ## Follow the bench's Home Assistant log
 	$(COMPOSE) logs -f
 
 reload: ## (Re)start the bench so it picks up YAML changes
-	@mkdir -p bench/.run
+	@mkdir -p bench/.run app/dist
 	$(COMPOSE) up -d --force-recreate
 	@$(BENCHCTL) setup
 
@@ -41,4 +42,22 @@ check: ## Home Assistant config check: the hub config, then the bench config
 smoke: reload ## Restart the bench, check every planned entity exists and responds
 	$(BENCHCTL) smoke
 
-test: lint check smoke ## Everything CI runs
+# --- The app ------------------------------------------------------------------
+
+app/node_modules: app/package-lock.json
+	cd app && npm ci
+	@touch app/node_modules
+
+dev: app/node_modules bench ## App dev server with hot reload, talking to the bench
+	cd app && npm run dev
+
+app-build: app/node_modules ## Type-check and build the app into app/dist
+	cd app && npm run build
+
+app-test: app/node_modules ## App unit tests (includes: app matches docs/plan.md)
+	cd app && npm test
+
+e2e: app-build bench ## Browser tests: the built app, served by the bench
+	cd app && npx playwright test
+
+test: lint check app-test smoke e2e ## Everything CI runs

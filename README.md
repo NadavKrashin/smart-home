@@ -8,7 +8,7 @@ custom control app. The plan, and the source of truth, is
 | --- | --- |
 | `ha-config/` | Home Assistant YAML that gets deployed to the hub. Logic lives in `packages/`. |
 | `bench/` | Local test bench: Home Assistant in Docker with fake devices. |
-| `app/` | The control app (not started yet, milestone 2). |
+| `app/` | The control app: a PWA (TypeScript, Vite, Preact) served by Home Assistant itself. |
 | `docs/plan.md` | The plan. |
 
 ## Test bench
@@ -18,12 +18,12 @@ device in the plan, with the exact entity ids from plan.md's naming convention,
 so the app and the automations can be built and tested before hardware arrives.
 It never talks to the real hub.
 
-Needs Docker, Python 3 and `make`. `make lint` also needs `yamllint`.
+Needs Docker, Python 3, Node 22 and `make`. `make lint` also needs `yamllint`.
 
 ```sh
 make bench        # start it: http://localhost:8123, login bench / bench
 make reload       # restart it after changing YAML
-make test         # everything CI runs: lint, config check, smoke test
+make test         # everything CI runs
 make bench-reset  # stop it and wipe its state
 make help         # the rest
 ```
@@ -45,7 +45,35 @@ Home Assistant. The Home Assistant version is pinned in that compose file.
 convention in `docs/plan.md`, so a name added to the plan fails the test until
 the bench has it.
 
+## The app
+
+A calm, dark dashboard built around the floor plan. So far it is read-only
+(milestone 2): sign in, see the apartment live. Rooms warm up when their lights
+are on; doors, motion, the AC, the vacuum and Home Front alerts show as small
+marks; tapping a room lists what is in it.
+
+```sh
+make dev          # dev server with hot reload on http://localhost:5173, using the bench
+make app-build    # build into app/dist
+make app-test     # unit tests
+make e2e          # browser tests against the bench
+```
+
+The bench serves the built app exactly like the hub will, at
+http://localhost:8123/local/home/index.html. Sign in with `bench` / `bench`.
+
+How it works:
+
+- No backend. The app logs in with Home Assistant's own login page (OAuth) and
+  reads live states over Home Assistant's WebSocket API.
+- `app/src/home.ts` describes the apartment: rooms, rectangles, devices. A unit
+  test compares it with the naming convention and the coordinate table in
+  `docs/plan.md`, so the two cannot drift apart.
+- If the hub goes away the app says "Hub offline", keeps the last known state
+  on screen, and reconnects by itself.
+
 ## CI
 
 Every push runs yamllint, Home Assistant's config check (the hub config on its
-own, then the bench config), and the bench smoke test.
+own, then the bench config), the app's unit tests, the bench smoke test, and
+the browser tests.

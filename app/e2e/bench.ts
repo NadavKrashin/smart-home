@@ -1,0 +1,69 @@
+// Helpers for browser tests: drive the bench's fake devices over Home
+// Assistant's REST API, and log in through its login page.
+
+import { expect, type Page } from "@playwright/test";
+
+const HASS = "http://127.0.0.1:8123";
+const CLIENT_ID = `${HASS}/`;
+export const USERNAME = "bench";
+export const PASSWORD = "bench";
+
+let cachedToken: string | undefined;
+
+async function token(): Promise<string> {
+  if (cachedToken) return cachedToken;
+  const json = { "Content-Type": "application/json" };
+  const flow = await (
+    await fetch(`${HASS}/auth/login_flow`, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ client_id: CLIENT_ID, handler: ["homeassistant", null], redirect_uri: CLIENT_ID }),
+    })
+  ).json();
+  const login = await (
+    await fetch(`${HASS}/auth/login_flow/${flow.flow_id}`, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ client_id: CLIENT_ID, username: USERNAME, password: PASSWORD }),
+    })
+  ).json();
+  const tokens = await (
+    await fetch(`${HASS}/auth/token`, {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "authorization_code", code: login.result, client_id: CLIENT_ID }),
+    })
+  ).json();
+  if (!tokens.access_token) throw new Error(`Bench login failed: ${JSON.stringify(tokens)}. Is \`make bench\` running?`);
+  cachedToken = tokens.access_token as string;
+  return cachedToken;
+}
+
+/** Call a Home Assistant action, e.g. call("light.turn_on", "light.dining_pendant", { brightness_pct: 40 }). */
+export async function call(service: string, entityId: string, data: Record<string, unknown> = {}) {
+  const [domain, name] = service.split(".");
+  const response = await fetch(`${HASS}/api/services/${domain}/${name}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ entity_id: entityId, ...data }),
+  });
+  if (!response.ok) throw new Error(`${service} on ${entityId}: ${response.status} ${await response.text()}`);
+}
+
+/** Flip one of the bench's "Bench: ..." helpers. */
+export const helper = (name: string, on: boolean) =>
+  call(`input_boolean.turn_${on ? "on" : "off"}`, `input_boolean.bench_${name}`);
+
+export const alertState = (option: "ok" | "pre_alert" | "alert") =>
+  call("input_select.select_option", "input_select.bench_oref_alert", { option });
+
+/** From the app's sign-in screen, through Home Assistant's login page, back to the dashboard. */
+export async function signIn(page: Page) {
+  await page.goto("index.html");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(/\/auth\/authorize/);
+  await page.locator('input[name="username"]').fill(USERNAME);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await page.waitForURL(/\/local\/home\//);
+  await expect(page.locator(".link")).toHaveText("Live");
+}

@@ -5,9 +5,12 @@ secrets.yaml
 # Test bench runtime state (HA database, .storage, logs)
 bench/.run/
 
-# App build
+# App: dependencies, build, browser-test output
 node_modules/
 dist/
+app/e2e/.auth/
+app/test-results/
+app/playwright-report/
 
 .DS_Store
 __pycache__/

@@ -11,6 +11,9 @@ services:
       - ./configuration.yaml:/config/configuration.yaml:ro
       - ../ha-config/packages:/config/packages/home:ro
       - ./packages:/config/packages/bench:ro
+      # The built app, where `make deploy` will put it on the hub:
+      # http://localhost:8123/local/home/index.html
+      - ../app/dist:/config/www/home:ro
     ports:
       # Localhost only: the bench login is bench/bench.
       - "127.0.0.1:8123:8123"

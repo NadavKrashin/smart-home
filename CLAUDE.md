@@ -55,15 +55,35 @@ All of these run against the local test bench, never the real hub.
 
 - `make bench`: start the bench at http://localhost:8123 (login `bench` / `bench`).
 - `make reload`: restart the bench after changing YAML.
-- `make test`: everything CI runs (`make lint`, `make check`, `make smoke`).
+- `make test`: everything CI runs (`make lint`, `make check`, `make app-test`,
+  `make smoke`, `make e2e`).
 - `make lint`: yamllint.
 - `make check`: Home Assistant config check, for `ha-config/` alone and for the bench.
 - `make smoke`: restart the bench, then check that every entity id in plan.md's
   naming convention exists and that the fake devices respond.
 - `make press BUTTON=sofa PRESS=double`: simulate a button press.
+- `make dev`: app dev server (hot reload) on http://localhost:5173, using the bench.
+- `make app-build` / `make app-test`: build the app into `app/dist` / run its unit tests.
+- `make e2e`: Playwright browser tests against the built app as the bench serves it
+  (http://localhost:8123/local/home/index.html).
 - `make bench-down` / `make bench-reset`: stop the bench / stop it and wipe its state.
 
 Not created yet: `make deploy` (milestone 5).
+
+App notes:
+
+- `app/src/home.ts` is the apartment model (rooms, rectangles, devices).
+  `home.test.ts` fails if it differs from plan.md's naming convention or
+  coordinate table, so change the plan first.
+- `app/src/model.ts` holds all state-to-text/colour logic as pure functions;
+  put new display logic there and unit test it.
+- Home Assistant does not serve a directory index: the app's URL is
+  `/local/home/index.html`, not `/local/home/`.
+- Home Assistant serves `/local/` files with a 31-day cache. `make deploy`
+  (milestone 5) must make sure a cached `index.html` cannot point at deleted
+  hashed assets.
+- Door positions on the plan (`doorMarks` in `home.ts`) are guesses; plan.md has
+  no door coordinates. The washing machine's room is also not in the plan.
 
 Bench notes: fake devices live in `bench/packages/bench_devices.yaml` and are
 never deployed. Helpers named `*.bench_*` simulate sensors, doors, motion,

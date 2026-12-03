@@ -249,6 +249,41 @@ person:
       - device_tracker.bench_nadav_phone
 
 automation:
+  # Optimistic devices are "unknown" until their first command. Real devices
+  # are not, so give every fake one a resting state when the bench starts.
+  - id: bench_resting_state
+    alias: "Bench: fake devices start in a known state"
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - repeat:
+          for_each:
+            - domain: light
+              action: light.turn_off
+              data: {}
+            - domain: switch
+              action: switch.turn_off
+              data: {}
+            - domain: cover
+              action: cover.open_cover
+              data: {}
+            - domain: climate
+              action: climate.set_hvac_mode
+              data:
+                hvac_mode: "off"
+          sequence:
+            - variables:
+                targets: >-
+                  {{ states[repeat.item.domain] | selectattr('state', 'eq', 'unknown')
+                     | map(attribute='entity_id') | list }}
+            - if: "{{ targets | count > 0 }}"
+              then:
+                - action: "{{ repeat.item.action }}"
+                  target:
+                    entity_id: "{{ targets }}"
+                  data: "{{ repeat.item.data }}"
+
   - id: bench_vacuum_docks
     alias: "Bench: vacuum docks after returning"
     triggers:
