@@ -5,10 +5,14 @@ template:
   - binary_sensor:
       # On above 10 W. Off once it has stayed below 3 W for three minutes, so
       # a pause mid-programme does not count as the end.
+      #
+      # No reading (the plug dropped off Wi-Fi) is "unavailable", not 0 W, so
+      # an outage in the middle of a run is not announced as the end of it.
       - default_entity_id: binary_sensor.laundry_washer_running
         unique_id: laundry_washer_running
         name: Washer running
         device_class: running
+        availability: "{{ states('sensor.laundry_washer_power') | is_number }}"
         state: >-
           {% set watts = states('sensor.laundry_washer_power') | float(0) %}
           {{ watts > 10 or (this.state == 'on' and watts >= 3) }}

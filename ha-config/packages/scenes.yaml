@@ -2,20 +2,61 @@
 #
 # Each scene is a script, `script.scene_<name>`, because several of them are
 # sequences (fade, wait, message) that a plain Home Assistant scene cannot do.
-# The app, Siri and the routines all start a scene the same way:
-# `script.turn_on` on its entity.
+# The app, Siri and the routines start a scene with `script.turn_on` on its
+# entity. (Welcome is the exception: it runs Evening as one of its own steps.)
 #
 # This file is only "what happens". What starts a scene (sunset, wake time,
 # buttons, leaving home) is the routines' job. The ninth scene, Guest mode, is
 # the switch `input_boolean.guest_mode` in helpers.yaml.
 #
-# "Off" always means the bulb, never its power: a bulb without power cannot be
-# reached.
+# Sets of devices (all lights, living lamps, bedside lamps, living curtains)
+# are groups in groups.yaml; no scene lists them itself.
 #
 # Lights are always warm white: brightness and colour temperature only.
 # Levels the plan does not give are marked "chosen"; change them here.
 
 script:
+  # --- Light actions that are not scenes ------------------------------------
+  # Buttons start these the same way they start a scene.
+
+  # All lights off, and any scene that is still running stopped, so a fading
+  # Morning or Good night's bedside timer cannot turn them back on. The "hold"
+  # press of every button runs this. Plugs and the AC are left alone.
+  home_lights_off:
+    alias: All lights off
+    icon: mdi:lightbulb-group-off-outline
+    mode: restart
+    sequence:
+      # Stops every scene in group.home_timed_scenes except the one this step
+      # runs in. Defined here, used by everything below that sets lights a
+      # running scene would set again.
+      - &stop_timed_scenes
+        action: script.turn_off
+        target:
+          entity_id: >-
+            {{ expand('group.home_timed_scenes') | map(attribute='entity_id')
+               | reject('eq', this.entity_id) | list }}
+      - action: light.turn_off
+        target:
+          entity_id: group.home_lights
+
+  # The nightstand button's two presses.
+  master_reading_light:
+    alias: Reading light
+    icon: mdi:book-open-variant-outline
+    description: Both bedside lamps at 40%, warm.
+    mode: restart
+    sequence:
+      # Good night's two-minute timer must not turn the reading light off.
+      - *stop_timed_scenes
+      - action: light.turn_on
+        target:
+          entity_id: group.master_bedside_lamps
+        data:
+          brightness_pct: 40
+          color_temp_kelvin: 2700
+
+  # --- The scenes -----------------------------------------------------------
   scene_morning:
     alias: Morning
     icon: mdi:weather-sunset-up
@@ -41,9 +82,7 @@ script:
             min: 0
             max: 30
     sequence:
-      - action: script.turn_off
-        target:
-          entity_id: script.scene_good_night
+      - *stop_timed_scenes
       - variables:
           minutes: "{{ fade_minutes | default(0) | int(0) }}"
           # chosen: the bedroom ends at 70%
@@ -52,25 +91,22 @@ script:
           count: "{{ minutes }}"
           sequence:
             - action: light.turn_on
-              target: &bedside
-                entity_id:
-                  - light.master_bedside_left
-                  - light.master_bedside_right
+              target:
+                entity_id: group.master_bedside_lamps
               data:
                 brightness_pct: "{{ [1, (bedroom_pct * repeat.index / (minutes + 1)) | round | int] | max }}"
                 color_temp_kelvin: 2700
             - delay:
                 minutes: 1
       - action: light.turn_on
-        target: *bedside
+        target:
+          entity_id: group.master_bedside_lamps
         data:
           brightness_pct: "{{ bedroom_pct }}"
           color_temp_kelvin: 2700
       - action: cover.open_cover
-        target: &curtains
-          entity_id:
-            - cover.living_curtain_left
-            - cover.living_curtain_right
+        target:
+          entity_id: group.living_curtains
       - if: "{{ bedroom_curtain | default(true) }}"
         then:
           - action: cover.open_cover
@@ -78,11 +114,8 @@ script:
               entity_id: cover.master_curtain
       # chosen: "soft daylight" is 4000K at 60%
       - action: light.turn_on
-        target: &living_lamps
-          entity_id:
-            - light.living_arc_lamp
-            - light.living_mushroom_lamp
-            - light.govee_floor_lamp
+        target:
+          entity_id: group.living_lamps
         data:
           brightness_pct: 60
           color_temp_kelvin: 4000
@@ -93,13 +126,11 @@ script:
     description: Lamps on at warm 2700K, TV backlight warm, curtains closed once it is dark.
     mode: restart
     sequence:
-      - &stop_morning
-        action: script.turn_off
-        target:
-          entity_id: script.scene_morning
+      - *stop_timed_scenes
       # chosen: lamps at 60%, backlight at 40%
       - action: light.turn_on
-        target: *living_lamps
+        target:
+          entity_id: group.living_lamps
         data:
           brightness_pct: 60
           color_temp_kelvin: 2700
@@ -111,7 +142,8 @@ script:
           color_temp_kelvin: 2700
       # The curtains close 30 minutes after sunset. Started at sunset this
       # leaves them open (the routine closes them later); started later in the
-      # evening it closes them right away.
+      # evening it closes them right away. The 30 minutes are also in
+      # lighting.yaml (living_curtains_at_dusk): change both.
       - if:
           - or:
               - condition: sun
@@ -121,7 +153,8 @@ script:
                 before: sunrise
         then:
           - action: cover.close_cover
-            target: *curtains
+            target:
+              entity_id: group.living_curtains
 
   scene_dinner:
     alias: Dinner
@@ -129,7 +162,7 @@ script:
     description: Dining pendant 40%, living lamps 30%, TV light off.
     mode: restart
     sequence:
-      - *stop_morning
+      - *stop_timed_scenes
       - action: light.turn_on
         target:
           entity_id: light.dining_pendant
@@ -137,7 +170,8 @@ script:
           brightness_pct: 40
           color_temp_kelvin: 2700
       - action: light.turn_on
-        target: *living_lamps
+        target:
+          entity_id: group.living_lamps
         data:
           brightness_pct: 30
           color_temp_kelvin: 2700
@@ -151,21 +185,16 @@ script:
     description: Curtains close, everything off except the TV backlight and the arc lamp at 10%.
     mode: restart
     sequence:
-      - *stop_morning
+      - *stop_timed_scenes
       - action: cover.close_cover
-        target: *curtains
+        target:
+          entity_id: group.living_curtains
+      # Every light except the two that stay on.
       - action: light.turn_off
         target:
-          entity_id:
-            - light.living_mushroom_lamp
-            - light.govee_floor_lamp
-            - light.dining_pendant
-            - light.corridor_ceiling
-            - light.entrance_ceiling
-            - light.master_bedside_left
-            - light.master_bedside_right
-            - light.office_ceiling
-            - light.guest_ceiling
+          entity_id: >-
+            {{ expand('group.home_lights') | map(attribute='entity_id')
+               | reject('in', ['light.living_tv_backlight', 'light.living_arc_lamp']) | list }}
       # chosen: the backlight is at 20%
       - action: light.turn_on
         target:
@@ -213,22 +242,18 @@ script:
             min: 0
             max: 600
     sequence:
-      - *stop_morning
+      - *stop_timed_scenes
+      # Every light except the bedside lamps.
       - action: light.turn_off
         target:
-          entity_id:
-            - light.living_arc_lamp
-            - light.living_mushroom_lamp
-            - light.living_tv_backlight
-            - light.govee_floor_lamp
-            - light.dining_pendant
-            - light.corridor_ceiling
-            - light.entrance_ceiling
-            - light.office_ceiling
-            - light.guest_ceiling
+          entity_id: >-
+            {{ expand('group.home_lights') | map(attribute='entity_id')
+               | reject('in', expand('group.master_bedside_lamps') | map(attribute='entity_id') | list)
+               | list }}
       # Both bedside lamps (the owner's choice).
       - action: light.turn_on
-        target: *bedside
+        target:
+          entity_id: group.master_bedside_lamps
         data:
           brightness_pct: 10
           color_temp_kelvin: 2700
@@ -245,7 +270,8 @@ script:
       - delay:
           seconds: "{{ bedside_seconds | default(120) | int(120) }}"
       - action: light.turn_off
-        target: *bedside
+        target:
+          entity_id: group.master_bedside_lamps
 
   scene_away:
     alias: Away
@@ -257,25 +283,10 @@ script:
       - condition: state
         entity_id: input_boolean.guest_mode
         state: "off"
-      - action: script.turn_off
-        target:
-          entity_id:
-            - script.scene_morning
-            - script.scene_good_night
+      - *stop_timed_scenes
       - action: light.turn_off
         target:
-          entity_id:
-            - light.living_arc_lamp
-            - light.living_mushroom_lamp
-            - light.living_tv_backlight
-            - light.govee_floor_lamp
-            - light.dining_pendant
-            - light.corridor_ceiling
-            - light.entrance_ceiling
-            - light.master_bedside_left
-            - light.master_bedside_right
-            - light.office_ceiling
-            - light.guest_ceiling
+          entity_id: group.home_lights
       - action: climate.set_hvac_mode
         target:
           entity_id: climate.living_ac
@@ -309,6 +320,7 @@ script:
     description: Entrance and hallway on, then Evening.
     mode: restart
     sequence:
+      # Evening, below, stops a scene that is still running.
       # chosen: 70%
       - action: light.turn_on
         target:

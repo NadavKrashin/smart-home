@@ -3,11 +3,15 @@
 COMPOSE := docker compose -f bench/docker-compose.yaml
 BENCHCTL := python3 bench/benchctl.py
 
-.PHONY: help bench bench-down bench-reset bench-logs reload press lint check smoke test \
+.PHONY: help bench bench-down bench-reset bench-logs reload press \
+	lint lint-yaml lint-python lint-shell check smoke smoke-quick test \
 	dev app-build app-test e2e
 
+# One bench, one Docker project: targets must not run side by side (`make -j`).
+.NOTPARALLEL:
+
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
 bench: ## Start the test bench at http://localhost:8123 (login bench / bench)
 	@mkdir -p bench/.run app/dist
@@ -32,15 +36,29 @@ reload: ## (Re)start the bench so it picks up YAML changes
 press: ## Simulate a button: make press BUTTON=sofa PRESS=double
 	@$(BENCHCTL) press $(BUTTON) $(PRESS)
 
-lint: ## yamllint over the repo
+# Needs yamllint, ruff and shellcheck on the PATH (README; CI pins the versions).
+# The app's own lint, when it has one, joins this list.
+lint: lint-yaml lint-python lint-shell ## Lint: YAML, the bench's Python and shell
+
+lint-yaml:
 	yamllint --strict .
+
+lint-python:
+	ruff check bench
+	ruff format --check bench
+
+lint-shell:
+	shellcheck bench/check-config.sh
 
 check: ## Home Assistant config check: the hub config, then the bench config
 	bench/check-config.sh hub
 	bench/check-config.sh bench
 
-smoke: reload ## Restart the bench, check every planned entity exists and responds
-	$(BENCHCTL) smoke
+# One check only: make smoke K=corridor (matches a check's name or an entity id).
+smoke: reload smoke-quick ## Restart the bench, check the planned entities, run every scene and routine
+
+smoke-quick: ## The same checks on the bench as it runs now, without the restart
+	$(BENCHCTL) smoke $(if $(K),-k "$(K)")
 
 # --- The app ------------------------------------------------------------------
 

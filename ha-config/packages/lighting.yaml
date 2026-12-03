@@ -46,61 +46,80 @@ automation:
     alias: Living curtains at dusk
     description: The living-room curtains close 30 minutes after sunset.
     triggers:
+      # The 30 minutes are also in scenes.yaml (Evening): change both.
       - trigger: sun
         event: sunset
         offset: "00:30:00"
     actions:
       - action: cover.close_cover
         target:
-          entity_id:
-            - cover.living_curtain_left
-            - cover.living_curtain_right
+          entity_id: group.living_curtains
 
   - id: corridor_night_path
     alias: Corridor night path
     description: >-
       At night (from "Night starts" until sunrise), corridor motion turns its
-      light on at 10%, and off two minutes after the motion stops.
-    mode: restart
+      light on at 10%. Two minutes after the motion stops it goes off again.
+    mode: queued
     triggers:
       - trigger: state
         entity_id: binary_sensor.corridor_motion
         to: "on"
-    conditions:
-      - condition: state
-        entity_id: binary_sensor.home_night
-        state: "on"
-      # Off, or still at its night level: never dim a light someone turned up.
-      - &corridor_at_night_level
-        condition: template
-        value_template: >-
-          {{ is_state('light.corridor_ceiling', 'off')
-             or (state_attr('light.corridor_ceiling', 'brightness') or 0) <= 26 }}
-    actions:
-      # chosen: 2200K, the warmest the bulbs go
-      - action: light.turn_on
-        target:
-          entity_id: light.corridor_ceiling
-        data:
-          brightness_pct: 10
-          color_temp_kelvin: 2200
       # chosen: two minutes
-      - wait_for_trigger:
-          - trigger: state
-            entity_id: binary_sensor.corridor_motion
-            to: "off"
-            for: "00:02:00"
-        timeout: "00:30:00"
-      - *corridor_at_night_level
-      - action: light.turn_off
-        target:
-          entity_id: light.corridor_ceiling
+      - trigger: state
+        entity_id: binary_sensor.corridor_motion
+        to: "off"
+        for: "00:02:00"
+    variables:
+      # chosen: 10%
+      night_pct: 10
+      # The light is off, or no brighter than the path light. Brighter means
+      # someone turned it up: never dim it or turn it off.
+      light_is_ours: >-
+        {{ is_state('light.corridor_ceiling', 'off')
+           or (state_attr('light.corridor_ceiling', 'brightness') or 0) <= (night_pct * 2.55) | round(0, 'ceil') }}
+    conditions:
+      - condition: template
+        value_template: "{{ light_is_ours }}"
+    actions:
+      # What to do follows from the sensor as it is now, not from the trigger,
+      # so nothing is kept in memory between "on" and "off": a restart in
+      # between cannot leave the light on.
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.corridor_motion
+                state: "on"
+              - condition: state
+                entity_id: binary_sensor.home_night
+                state: "on"
+            sequence:
+              # chosen: 2200K, the warmest the bulbs go
+              - action: light.turn_on
+                target:
+                  entity_id: light.corridor_ceiling
+                data:
+                  brightness_pct: "{{ night_pct }}"
+                  color_temp_kelvin: 2200
+          # Motion has stopped: off, also after sunrise.
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.corridor_motion
+                state: "off"
+              - condition: state
+                entity_id: light.corridor_ceiling
+                state: "on"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id: light.corridor_ceiling
 
   - id: office_motion_focus
     alias: Office motion focus
     description: >-
       Focus when there is motion in the office during work hours (Sunday to
-      Thursday, "Work starts" to "Work ends") and its light is off.
+      Thursday, "Work starts" to "Work ends"), someone is home and its light
+      is off.
     triggers:
       - trigger: state
         entity_id: binary_sensor.office_motion
@@ -109,6 +128,8 @@ automation:
       - condition: state
         entity_id: binary_sensor.office_work_hours
         state: "on"
+      # Not for the vacuum cleaning an empty flat.
+      - *someone_home
       - condition: state
         entity_id: light.office_ceiling
         state: "off"
@@ -138,6 +159,8 @@ automation:
     description: >-
       While Holiday mode is on, living-room lamps come on after sunset and go
       off late, at different times each day.
+    # Parallel: "on" may still be waiting out its delay when "off" starts.
+    mode: parallel
     triggers:
       - trigger: sun
         event: sunset
@@ -146,16 +169,25 @@ automation:
         at: input_datetime.home_holiday_lights_off
         id: late
     conditions:
-      - condition: state
+      - &holiday_mode_on
+        condition: state
         entity_id: input_boolean.holiday_mode
         state: "on"
     actions:
+      - variables:
+          # Run by hand (no trigger) it acts at once: on after dark, off by day.
+          by_hand: "{{ trigger.id is not defined }}"
+          turn_on: >-
+            {{ is_state('sun.sun', 'below_horizon') if trigger.id is not defined else trigger.id == 'evening' }}
       # chosen: on within 45 minutes after sunset, off within the hour after
       # "Holiday lights off"
       - delay:
-          minutes: "{{ range(0, 46 if trigger.id == 'evening' else 61) | random }}"
-      - if: "{{ trigger.id == 'evening' }}"
+          minutes: "{{ 0 if by_hand else range(0, 46 if turn_on else 61) | random }}"
+      # Holiday mode may have been switched off during the delay.
+      - *holiday_mode_on
+      - if: "{{ turn_on }}"
         then:
+          # chosen: mushroom lamp and floor lamp, at 50%
           - action: light.turn_on
             target: &holiday_lamps
               entity_id:

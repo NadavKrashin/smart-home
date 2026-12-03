@@ -13,11 +13,14 @@ permissions:
 
 jobs:
   lint:
-    name: yamllint
+    name: Lint (YAML, bench Python and shell)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: pipx install yamllint
+      # Pinned, so a new linter release cannot fail a build that passed yesterday.
+      # shellcheck comes with the runner.
+      - run: pipx install yamllint==1.38.0
+      - run: pipx install ruff==0.16.9
       - run: make lint
 
   test:
@@ -41,3 +44,13 @@ jobs:
       - name: Home Assistant log
         if: failure()
         run: cat bench/.run/home-assistant.log || true
+      - name: Keep the browser tests' traces and report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: |
+            app/test-results/
+            app/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

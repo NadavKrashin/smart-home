@@ -1,5 +1,13 @@
-# Helpers: the switches and settings that scenes and automations read.
-# The app shows these on the Routines screen (plan.md section 5).
+# Shared building blocks that scenes and routines read:
+#
+# - the mode switches (Guest, Holiday) and every clock time, which the app
+#   shows on the Routines screen (plan.md section 5);
+# - the automation that gives the times their defaults on a fresh install;
+# - `script.notify_nadav`, the one way a message is sent;
+# - the time windows (workday, work hours, night) and "someone home", as
+#   binary sensors.
+#
+# Sets of devices are in groups.yaml; scripts that set lights are in scenes.yaml.
 
 input_boolean:
   guest_mode:
@@ -53,9 +61,19 @@ input_datetime:
     icon: mdi:lamp-outline
 
 automation:
-  # The default times (agreed 3 Dec 2026), set once: the first time Home
+  # The default times (plan.md section 4), set once: the first time Home
   # Assistant starts or reloads automations with this config. After that the
-  # app owns them. A time added later needs its default set in the app.
+  # owner's choices stay, whatever this list says.
+  #
+  # - Changing a default here only reaches a fresh install. On a hub that has
+  #   already started, change the time in the app.
+  # - A time helper added later is not set by this (it has already run): set
+  #   it once in the app.
+  # - Running this by hand ("Run actions", or `automation.trigger`) puts every
+  #   time back to its default. The tests use that; on the hub it overwrites
+  #   the owner's times.
+  # - The bench checks these values: keep DEFAULT_TIMES in bench/checks.py and
+  #   plan.md's defaults in step.
   - id: home_default_times
     alias: Home default times
     description: Sets the default times once, the first time this config runs.
@@ -113,26 +131,8 @@ script:
           # One message per topic: a repeat replaces the old one.
           notification_id: "notify_nadav_{{ title | slugify }}"
 
-  # All lights off and any scene that is still running stopped, so a fading
-  # Morning or Good night's bedside timer cannot turn them back on. The "hold"
-  # press of every button runs this. Plugs and the AC are left alone.
-  home_lights_off:
-    alias: All lights off
-    icon: mdi:lightbulb-group-off-outline
-    mode: restart
-    sequence:
-      - action: script.turn_off
-        target:
-          entity_id:
-            - script.scene_morning
-            - script.scene_good_night
-            - script.scene_welcome
-      - action: light.turn_off
-        target:
-          entity_id: all
-
-# Time windows and presence that the routines read. Each rule lives here once,
-# so changing "work hours" means changing one line.
+# Time windows and presence that the routines read. Each is defined here once,
+# so a routine asks "is it night?" and never works it out itself.
 template:
   - binary_sensor:
       # The Israeli working week: Sunday to Thursday.
@@ -142,7 +142,7 @@ template:
         icon: mdi:briefcase-outline
         state: "{{ now().isoweekday() in [7, 1, 2, 3, 4] }}"
 
-      # Workdays, from "Work starts" to "Work ends".
+      # Workdays, from "Work starts" to "Work ends". Off while either is not set.
       - default_entity_id: binary_sensor.office_work_hours
         unique_id: office_work_hours
         name: Work hours
@@ -155,19 +155,21 @@ template:
              and today_at(start) <= now() < today_at(end) }}
 
       # From "Night starts" until sunrise. A start after midnight (00:30)
-      # means the dark part of the morning from then on.
+      # means the dark part of the morning from then on. While the time is not
+      # set it is never night.
       - default_entity_id: binary_sensor.home_night
         unique_id: home_night
         name: Night
         icon: mdi:weather-night
         state: >-
           {% set setting = states('input_datetime.home_night_start') %}
-          {% set start = today_at(setting if ':' in setting else '23:00') %}
           {% set dark_morning = now().hour < 12 and is_state('sun.sun', 'below_horizon') %}
-          {% if start.hour >= 12 %}
-            {{ now() >= start or dark_morning }}
+          {% if ':' not in setting %}
+            false
+          {% elif today_at(setting).hour >= 12 %}
+            {{ now() >= today_at(setting) or dark_morning }}
           {% else %}
-            {{ now() >= start and dark_morning }}
+            {{ now() >= today_at(setting) and dark_morning }}
           {% endif %}
 
       # Nadav is home, or Guest mode says someone else is.

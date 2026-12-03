@@ -1,0 +1,13 @@
+# Lint rules for the bench's Python (`make lint`). Kept small on purpose.
+line-length = 120
+# The oldest Python the bench scripts should run on (macOS ships 3.9).
+target-version = "py39"
+
+[lint]
+# pycodestyle, pyflakes, import order, likely bugs, old syntax, simplifications,
+# and "except Exception" (allowed only where a comment says why).
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "BLE"]
+
+[lint.isort]
+# benchctl.py is run as a script, so its neighbours are imported by bare name.
+known-first-party = ["benchctl", "checks", "smoke"]

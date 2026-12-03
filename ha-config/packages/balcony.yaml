@@ -2,12 +2,12 @@
 # balcony door is in climate.yaml.
 
 template:
-  # When it last rained, from the weather entity Home Assistant creates at
+  # When rain last started, from the weather entity Home Assistant creates at
   # setup (Met.no, weather.forecast_home).
   - triggers:
       - trigger: state
         entity_id: weather.forecast_home
-        to:
+        to: &rain
           - rainy
           - pouring
           - lightning-rainy
@@ -25,7 +25,7 @@ automation:
     alias: Balcony watering reminder
     description: >-
       Every three days at the reminder time, a reminder to water the olive
-      trees, skipped if it rained in the last 24 hours.
+      trees, skipped if it is raining or it rained in the last 24 hours.
     triggers:
       - trigger: time
         at: input_datetime.balcony_watering_time
@@ -38,13 +38,18 @@ automation:
           {% if last is string %}{% set last = last | as_datetime %}{% endif %}
           {{ last is none or now() - last > timedelta(days=3) - timedelta(hours=1) }}
     actions:
+      # "Last rain" is when rain last started; a long rain is still rain.
       - if:
-          - condition: template
-            value_template: >-
-              {% set rain = states('sensor.balcony_last_rain') | as_datetime(none) %}
-              {{ rain is not none and now() - rain < timedelta(hours=24) }}
+          - or:
+              - condition: state
+                entity_id: weather.forecast_home
+                state: *rain
+              - condition: template
+                value_template: >-
+                  {% set rain = states('sensor.balcony_last_rain') | as_datetime(none) %}
+                  {{ rain is not none and now() - rain < timedelta(hours=24) }}
         then:
-          - stop: It rained in the last 24 hours.
+          - stop: It is raining, or it rained in the last 24 hours.
       - action: script.notify_nadav
         data:
           title: Balcony

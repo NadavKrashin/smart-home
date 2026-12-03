@@ -1,7 +1,13 @@
-# The three Zigbee buttons (plan.md section 4). A press is a new state on the
-# button's event entity; `event_type` says which press. The bench and
-# Zigbee2MQTT-style devices report single / double / hold; check the real
-# buttons' names once they are paired.
+# The three Zigbee buttons (plan.md section 4).
+#
+# A press is a new state on the button's event entity; its `event_type` says
+# which press. Each button is a map from press to the script it starts (a
+# scene, or a light action from scenes.yaml), so changing what a press does is
+# changing one line. To add a press, add a line to `presses`.
+#
+# The bench's buttons report single / double / hold. Check the real buttons'
+# names once they are paired: a press that is not in the map does nothing and
+# leaves a warning in the Home Assistant log saying which name arrived.
 
 automation:
   - id: living_sofa_button
@@ -14,24 +20,28 @@ automation:
           trigger: state
           not_from: unavailable
           not_to: unavailable
-    actions:
+    variables:
+      presses:
+        single: script.scene_movie
+        double: script.scene_dinner
+        hold: script.home_lights_off
+    actions: &start_the_script_for_this_press
+      - variables:
+          press: "{{ trigger.to_state.attributes.event_type }}"
       - choose:
-          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
+          - conditions: "{{ press in presses }}"
             sequence:
               - action: script.turn_on
                 target:
-                  entity_id: script.scene_movie
-          - conditions: "{{ trigger.to_state.attributes.event_type == 'double' }}"
-            sequence:
-              - action: script.turn_on
-                target:
-                  entity_id: script.scene_dinner
-          - conditions: &hold "{{ trigger.to_state.attributes.event_type == 'hold' }}"
-            sequence:
-              - &all_lights_off
-                action: script.turn_on
-                target:
-                  entity_id: script.home_lights_off
+                  entity_id: "{{ presses[press] }}"
+        default:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: home.buttons
+              message: >-
+                {{ trigger.entity_id }} sent the press "{{ press }}", which has no action.
+                Known presses: {{ presses.keys() | join(', ') }}.
 
   - id: master_nightstand_button
     alias: Master nightstand button
@@ -40,30 +50,12 @@ automation:
     triggers:
       - entity_id: event.nightstand_button
         <<: *press
-    actions:
-      - choose:
-          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
-            sequence:
-              - action: script.turn_on
-                target:
-                  entity_id: script.scene_good_night
-          - conditions: "{{ trigger.to_state.attributes.event_type == 'double' }}"
-            sequence:
-              # Good night's two-minute timer must not turn the reading light off.
-              - action: script.turn_off
-                target:
-                  entity_id: script.scene_good_night
-              - action: light.turn_on
-                target:
-                  entity_id:
-                    - light.master_bedside_left
-                    - light.master_bedside_right
-                data:
-                  brightness_pct: 40
-                  color_temp_kelvin: 2700
-          - conditions: *hold
-            sequence:
-              - *all_lights_off
+    variables:
+      presses:
+        single: script.scene_good_night
+        double: script.master_reading_light
+        hold: script.home_lights_off
+    actions: *start_the_script_for_this_press
 
   - id: entrance_button
     alias: Entrance button
@@ -72,13 +64,8 @@ automation:
     triggers:
       - entity_id: event.entrance_button
         <<: *press
-    actions:
-      - choose:
-          - conditions: "{{ trigger.to_state.attributes.event_type == 'single' }}"
-            sequence:
-              - action: script.turn_on
-                target:
-                  entity_id: script.scene_away
-          - conditions: *hold
-            sequence:
-              - *all_lights_off
+    variables:
+      presses:
+        single: script.scene_away
+        hold: script.home_lights_off
+    actions: *start_the_script_for_this_press

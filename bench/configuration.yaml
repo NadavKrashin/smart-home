@@ -4,6 +4,13 @@
 # gets from its UI (location, time zone). docker-compose.yaml mounts:
 #   ha-config/packages  -> /config/packages/home   (the real logic)
 #   bench/packages      -> /config/packages/bench  (fake devices)
+#
+# Two rules keep the bench honest:
+# - New hub configuration goes in a package under ha-config/packages, never in
+#   ha-config/configuration.yaml: this file is a hand-made copy of that one
+#   and would not get it.
+# - Files in bench/packages are named bench_*.yaml. Packages are keyed by file
+#   name, so a bench file named like a real one would silently replace it.
 default_config:
 
 homeassistant:

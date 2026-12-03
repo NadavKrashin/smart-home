@@ -3,22 +3,40 @@
 automation:
   - id: living_too_warm
     alias: Living too warm
-    description: When someone is home and the living room is above 27°, the AC cools to 24°.
+    description: >-
+      When someone is home, the balcony door is closed and the living room is
+      above 27°, the AC cools to 24°.
     triggers:
+      # The trigger and the condition below share this number.
       - trigger: numeric_state
         entity_id: sensor.living_temperature
-        above: 27
-      # Coming home to a warm flat counts too.
+        above: &too_warm 27
+      # Coming home to a warm flat counts too. Only a real arrival: not the
+      # sensor coming back after a restart or a reload.
       - trigger: state
         entity_id: binary_sensor.home_occupied
+        from: "off"
         to: "on"
+      # ...and so does closing the balcony door on a warm room. A moment
+      # later, so that an AC paused for the door is back on first and is then
+      # left alone.
+      - trigger: state
+        entity_id: binary_sensor.balcony_door
+        from: "on"
+        to: "off"
+        for: "00:00:10"
     conditions:
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
       - condition: numeric_state
         entity_id: sensor.living_temperature
-        above: 27
+        above: *too_warm
+      # Never with the door open: that is also the state "Balcony door pauses
+      # AC" leaves the AC in.
+      - condition: state
+        entity_id: binary_sensor.balcony_door
+        state: "off"
       # Only from off: never override a mode someone chose.
       - condition: state
         entity_id: climate.living_ac
@@ -36,16 +54,35 @@ automation:
 
   - id: balcony_door_pauses_ac
     alias: Balcony door pauses AC
-    description: If the balcony door stays open 5 minutes while the AC is on, the AC pauses until the door closes.
+    description: >-
+      If the balcony door is open while the AC is on, and that has lasted 5
+      minutes, the AC pauses until the door closes.
+    # One pause at a time: while it waits for the door, further triggers are ignored.
+    max_exceeded: silent
     triggers:
+      # The door has been open for five minutes...
       - trigger: state
         entity_id: binary_sensor.balcony_door
         to: "on"
-        for: "00:05:00"
+        for: &open_too_long "00:05:00"
+      # ...or the AC has been on for five (switched on with the door already open).
+      - trigger: state
+        entity_id: climate.living_ac
+        not_to: &ac_not_running ["off", "unavailable", "unknown"]
+        for: *open_too_long
+    # Both must be true now; the trigger says one of them has lasted.
     conditions:
-      - condition: template
-        value_template: "{{ states('climate.living_ac') not in ['off', 'unavailable', 'unknown'] }}"
+      - condition: state
+        entity_id: binary_sensor.balcony_door
+        state: "on"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: climate.living_ac
+            state: *ac_not_running
     actions:
+      # What to go back to is only kept while this runs: if Home Assistant
+      # restarts during a pause, the AC stays off.
       - variables:
           paused_mode: "{{ states('climate.living_ac') }}"
           paused_target: "{{ state_attr('climate.living_ac', 'temperature') }}"
@@ -57,6 +94,7 @@ automation:
           - trigger: state
             entity_id: binary_sensor.balcony_door
             to: "off"
+        # chosen: give up after 12 hours
         timeout: "12:00:00"
         continue_on_timeout: false
       # Not if someone has changed the AC since, or everyone has left.

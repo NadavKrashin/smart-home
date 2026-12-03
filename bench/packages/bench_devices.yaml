@@ -1,8 +1,9 @@
 # Fake devices for the test bench.
 #
-# Every entity in plan.md's naming convention exists here with the exact same
-# entity id, so the app and the automations can be built before the hardware
-# arrives. `make smoke` fails if one is missing.
+# Every paired device in plan.md's naming convention exists here with the exact
+# same entity id, so the app and the automations can be built before the
+# hardware arrives. (Scenes, helpers and routines are not faked: they come
+# from ha-config/.) `make smoke` fails if a planned entity is missing.
 #
 # Controllable devices (lights, curtains, AC, plugs) are "optimistic": they
 # simply remember the last command. Sensors, doors, motion, alerts, presence
@@ -183,6 +184,7 @@ template:
   # Press one by firing the event `bench_button_press` with data
   # {"button": "sofa" | "nightstand" | "entrance", "press": "single" | "double" | "hold"}
   # (Developer tools > Events, or `make press BUTTON=sofa PRESS=double`).
+  # "triple" is a press no routine knows, to test what happens then.
   - triggers:
       - trigger: event
         event_type: bench_button_press
@@ -193,7 +195,7 @@ template:
         unique_id: bench_sofa_button
         name: Sofa button
         device_class: button
-        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_types: "{{ ['single', 'double', 'hold', 'triple'] }}"
         event_type: "{{ trigger.event.data.press }}"
   - triggers:
       - trigger: event
@@ -205,7 +207,7 @@ template:
         unique_id: bench_nightstand_button
         name: Nightstand button
         device_class: button
-        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_types: "{{ ['single', 'double', 'hold', 'triple'] }}"
         event_type: "{{ trigger.event.data.press }}"
   - triggers:
       - trigger: event
@@ -217,7 +219,7 @@ template:
         unique_id: bench_entrance_button
         name: Entrance button
         device_class: button
-        event_types: "{{ ['single', 'double', 'hold'] }}"
+        event_types: "{{ ['single', 'double', 'hold', 'triple'] }}"
         event_type: "{{ trigger.event.data.press }}"
 
   # --- Vacuum ----------------------------------------------------------------
@@ -254,6 +256,26 @@ template:
             data:
               option: returning
         locate: []
+
+  # --- Messages --------------------------------------------------------------
+  # The last message a scene or routine sent through script.notify_nadav,
+  # however that script delivers it. The smoke test reads the title and text.
+  - triggers:
+      - trigger: event
+        event_type: call_service
+        event_data:
+          domain: script
+          service: notify_nadav
+    sensor:
+      - default_entity_id: sensor.bench_last_message
+        unique_id: bench_last_message
+        name: "Bench: last message"
+        icon: mdi:message-text-outline
+        # A new state for every message, also when the same text is sent twice.
+        state: "{{ now().isoformat() }}"
+        attributes:
+          title: "{{ trigger.event.data.service_data.title }}"
+          message: "{{ trigger.event.data.service_data.message }}"
 
   # --- Presence --------------------------------------------------------------
   - device_tracker:

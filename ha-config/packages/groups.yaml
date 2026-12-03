@@ -1,0 +1,67 @@
+# Sets of devices that scenes and routines act on together.
+#
+# This is the only place a set is listed. A scene or routine names the group
+# (`entity_id: group.living_lamps`); Home Assistant turns that into its
+# members. In a template, `expand('group.home_lights')` gives the members.
+#
+# Adding a light: put it in `home_lights` (the smoke test fails if a light in
+# plan.md's naming convention is missing here), and in the smaller group it
+# belongs to, if any. "All lights off", Away, Movie and Good night then
+# include it without further edits.
+#
+# These are plain groups, not light groups: they add no `light.*` entity, so
+# the app, "all lights" and Assist see only the real bulbs.
+
+group:
+  # Every light in the apartment. "All lights off" means exactly these, never
+  # `all`: on the real hub, `all` would include any other light entity a device
+  # brings along.
+  home_lights:
+    name: All lights
+    icon: mdi:lightbulb-group
+    entities:
+      - light.living_arc_lamp
+      - light.living_mushroom_lamp
+      - light.living_tv_backlight
+      - light.govee_floor_lamp
+      - light.dining_pendant
+      - light.corridor_ceiling
+      - light.entrance_ceiling
+      - light.master_bedside_left
+      - light.master_bedside_right
+      - light.office_ceiling
+      - light.guest_ceiling
+
+  # The lamps that Morning, Evening and Dinner set together.
+  living_lamps:
+    name: Living lamps
+    icon: mdi:floor-lamp
+    entities:
+      - light.living_arc_lamp
+      - light.living_mushroom_lamp
+      - light.govee_floor_lamp
+
+  master_bedside_lamps:
+    name: Bedside lamps
+    icon: mdi:lamp
+    entities:
+      - light.master_bedside_left
+      - light.master_bedside_right
+
+  living_curtains:
+    name: Living curtains
+    icon: mdi:curtains
+    entities:
+      - cover.living_curtain_left
+      - cover.living_curtain_right
+
+  # Scenes that keep running after they start (a fade, a timer). Whatever sets
+  # the lights next stops them first, so a fade or timer that is still running
+  # cannot undo it (`&stop_timed_scenes` in scenes.yaml). A new scene with a
+  # delay goes here.
+  home_timed_scenes:
+    name: Scenes with a timer
+    icon: mdi:timer-outline
+    entities:
+      - script.scene_morning
+      - script.scene_good_night

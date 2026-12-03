@@ -9,7 +9,10 @@
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-compose="docker compose -f $here/docker-compose.yaml"
+
+compose() {
+  docker compose -f "$here/docker-compose.yaml" "$@"
+}
 
 # Create the mounted directories ourselves. If Docker has to create them they
 # end up owned by root, and the app build can no longer write to app/dist.
@@ -17,11 +20,11 @@ mkdir -p "$here/.run" "$here/../app/dist"
 
 case "${1:-}" in
   bench)
-    out=$($compose run --rm --no-deps -T homeassistant \
+    out=$(compose run --rm --no-deps -T homeassistant \
       python -m homeassistant --script check_config --config /config 2>&1) || status=$?
     ;;
   hub)
-    out=$($compose run --rm --no-deps -T -v "$here/../ha-config:/hub:ro" homeassistant \
+    out=$(compose run --rm --no-deps -T -v "$here/../ha-config:/hub:ro" homeassistant \
       sh -c 'cp -r /hub /tmp/hub && python -m homeassistant --script check_config --config /tmp/hub' 2>&1) || status=$?
     ;;
   *)

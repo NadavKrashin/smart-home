@@ -23,9 +23,11 @@ automation:
       - choose:
           - conditions: "{{ trigger.id == 'alert' }}"
             sequence:
-              # Lights first: they are local and do not need the phone.
+              # Lights first: they are local and do not need the phone. A
+              # bulb that cannot be reached must not stop the message.
               # chosen: 4000K, the Focus white, for seeing clearly
               - action: light.turn_on
+                continue_on_error: true
                 target:
                   entity_id:
                     - light.guest_ceiling
@@ -33,14 +35,15 @@ automation:
                 data:
                   brightness_pct: 100
                   color_temp_kelvin: 4000
+              # Pausing the TV and the HomePod announcement are added here
+              # once the TV and the HomePod are paired.
               - action: script.notify_nadav
                 data:
                   title: Home Front Command
                   message: Alert for your area. Go to the mamad.
-        # An early warning. (Pausing the TV and the HomePod announcement are
-        # added to the alert once the TV and the HomePod are paired.)
-        default:
-          - action: script.notify_nadav
-            data:
-              title: Home Front Command
-              message: "Early warning: an alert may follow soon."
+          - conditions: "{{ trigger.id == 'pre_alert' }}"
+            sequence:
+              - action: script.notify_nadav
+                data:
+                  title: Home Front Command
+                  message: "Early warning: an alert may follow soon."
