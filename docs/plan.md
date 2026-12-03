@@ -84,7 +84,7 @@ stay local and never go through it.
 
 | Device | Qty | Where |
 | --- | --- | --- |
-| Philips Smart LED A60 E27 (WiZ), tunable white 2200–6500K | 7 | Living, dining, bedrooms (E14 for mushroom lamps if needed) |
+| Philips Smart LED A60 E27 (WiZ), tunable white 2200–6500K | 9 | Arc lamp; 3 Lucide FUNGO mushroom lamps (1 living, 2 master bedside); Zohar House dining pendant; 4 ceiling lights. All E27 |
 | SwitchBot Curtain 3 (rod) | 3 | Living room (2), master bedroom (1) |
 | SwitchBot Hub 2 | 1 | Living room, in sight of the AC |
 | Govee TV backlight T2 | 1 | Living room |
@@ -99,7 +99,8 @@ stay local and never go through it.
 | HomePod mini (owned) | 1 | Living room; hands-free Siri, Apple Home hub + announcements |
 | iPad (owned) | 1 | Control screen for the app, on a desk or shelf (not wall mounted) |
 
-Standalone motion LED strips (under bed, bathrooms) are not connected to the hub.
+The under-bed, bathroom and kitchen under-cabinet lights are battery motion
+lights from Max Stock: standalone, no hub, no entities.
 
 ### Day 2 (not bought yet)
 
