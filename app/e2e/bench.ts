@@ -113,8 +113,7 @@ export async function rest() {
   await call("climate.set_temperature", "climate.living_ac", { temperature: 24 });
   await call("climate.set_hvac_mode", "climate.living_ac", { hvac_mode: "off" });
   await call("switch.turn_off", "switch.office_desk");
-  // The arc lamp's bulb is only reachable while its plug is on.
-  await call("switch.turn_on", "switch.living_arc_plug");
+  await helper("arc_lamp_unreachable", false);
   await call("input_boolean.turn_off", ["input_boolean.guest_mode", "input_boolean.holiday_mode"]);
   await call("automation.turn_on", "all");
   // The default times, from their one source (trigger skips its once-only condition).

@@ -3,7 +3,7 @@
 // not only on screen.
 
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { call, rest, state } from "./bench";
+import { call, helper, rest, state } from "./bench";
 
 const brightness = async (id: string) => (await state(id)).attributes.brightness;
 const kelvin = async (id: string) => (await state(id)).attributes.color_temp_kelvin;
@@ -136,21 +136,17 @@ test("a plug is switched from its room", async ({ page }) => {
   await expect.poll(() => is("switch.office_desk")).toBe("off");
 });
 
-test("the arc lamp is out of reach while its plug is off; a scene brings it back", async ({ page }) => {
+test("a bulb switched off at the wall shows as unavailable and can't be changed", async ({ page }) => {
   const sheet = await openRoom(page, "living", "Living");
   const lamp = sheet.getByRole("switch", { name: "Arc lamp", exact: true });
-  const plug = sheet.getByRole("switch", { name: "Arc lamp plug" });
   await expect(lamp).toBeEnabled();
 
-  await plug.click();
-  await expect.poll(() => is("switch.living_arc_plug")).toBe("off");
+  await helper("arc_lamp_unreachable", true);
   await expect(sheet.locator('[data-entity="light.living_arc_lamp"]')).toContainText("Unavailable");
   await expect(lamp).toBeDisabled();
 
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Movie" }).click();
-  await expect.poll(() => is("switch.living_arc_plug")).toBe("on");
-  await expect.poll(() => brightness("light.living_arc_lamp")).toBe(26);
+  await helper("arc_lamp_unreachable", false);
+  await expect(lamp).toBeEnabled();
 });
 
 test("the master bedroom curtain is in its room", async ({ page }) => {

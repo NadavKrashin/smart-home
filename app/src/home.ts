@@ -68,7 +68,6 @@ export const rooms: Room[] = [
       d("cover.living_curtain_right", "cover", "Right curtain"),
       d("climate.living_ac", "climate", "Air conditioner"),
       d("sensor.living_temperature", "temperature", "Temperature"),
-      d("switch.living_arc_plug", "plug", "Arc lamp plug"),
       d("event.sofa_button", "button", "Sofa button"),
     ],
   },

@@ -103,10 +103,9 @@ App notes:
   the app starts them with `script.turn_on` and holds no scene logic. Levels the
   plan does not give are marked `chosen` there. `make smoke` runs every scene
   on the bench and checks the result.
-- The arc lamp is a smart bulb (`light.living_arc_lamp`) on a smart plug
-  (`switch.living_arc_plug`). Scenes that use the lamp switch the plug on first;
-  nothing switches it off automatically. The bench's fake lamp is unavailable
-  while the plug is off.
+- The arc lamp is a WiZ bulb (`light.living_arc_lamp`), with no plug. On the
+  bench, `input_boolean.bench_arc_lamp_unreachable` makes it unavailable, like a
+  bulb switched off at the wall.
 - Routines are automations in `ha-config/packages/` (lighting, buttons,
   presence, climate, alerts, laundry, balcony, vacuum). Entity ids come from the
   alias, so keep aliases. Each is listed in plan.md's naming convention and in

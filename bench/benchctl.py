@@ -348,7 +348,7 @@ def reset(bench):
     bench.call("cover.open_cover", CURTAINS)
     bench.call("climate.set_hvac_mode", "climate.living_ac", hvac_mode="off")
     bench.call("switch.turn_off", "switch.office_desk")
-    bench.call("switch.turn_on", "switch.living_arc_plug")
+    bench.call("input_boolean.turn_off", "input_boolean.bench_arc_lamp_unreachable")
     bench.call("input_boolean.turn_off", "input_boolean.guest_mode")
     bench.call("input_boolean.turn_on", "input_boolean.bench_nadav_home")
     for name in ("front_door", "balcony_door", "corridor_motion", "entrance_motion", "office_motion"):
@@ -391,12 +391,7 @@ def smoke_scenes(bench, expect):
     print("Scenes:")
     reset(bench)
 
-    # The arc lamp is a bulb on a plug. Plug off: no bulb, until a scene needs it.
-    bench.call("switch.turn_off", "switch.living_arc_plug")
-    expect("arc lamp: unreachable while its plug is off", "light.living_arc_lamp", lambda s: s["state"] == "unavailable")
-
     run("dinner")
-    expect("Dinner: switches the arc lamp's plug on", "switch.living_arc_plug", lambda s: s["state"] == "on")
     expect("Dinner: arc lamp 30%", "light.living_arc_lamp", lit(30))
     expect("Dinner: pendant 40%", "light.dining_pendant", lit(40))
     expect("Dinner: living lamps 30%", "light.living_mushroom_lamp", lit(30))

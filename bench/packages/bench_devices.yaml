@@ -17,8 +17,8 @@ template:
       - default_entity_id: light.living_arc_lamp
         unique_id: bench_living_arc_lamp
         name: Living arc lamp
-        # A bulb on a smart plug: no power, no bulb.
-        availability: "{{ not is_state('switch.living_arc_plug', 'off') }}"
+        # A WiZ bulb: switched off at the wall, it drops off the network.
+        availability: "{{ is_state('input_boolean.bench_arc_lamp_unreachable', 'off') }}"
         <<: &bench_light
           optimistic: true
           min_kelvin: "2200"
@@ -115,10 +115,6 @@ template:
       - default_entity_id: switch.office_desk
         unique_id: bench_office_desk
         name: Office desk
-        <<: *bench_plug
-      - default_entity_id: switch.living_arc_plug
-        unique_id: bench_living_arc_plug
-        name: Living arc plug
         <<: *bench_plug
 
   # --- Doors and motion ------------------------------------------------------
@@ -281,10 +277,6 @@ automation:
       - trigger: homeassistant
         event: start
     actions:
-      # The arc lamp's plug rests on, so its bulb can be reached.
-      - action: switch.turn_on
-        target:
-          entity_id: switch.living_arc_plug
       - repeat:
           for_each:
             - domain: light
@@ -343,6 +335,9 @@ input_boolean:
   bench_office_motion:
     name: "Bench: office motion"
     icon: mdi:motion-sensor
+  bench_arc_lamp_unreachable:
+    name: "Bench: arc lamp switched off at the wall"
+    icon: mdi:lightbulb-off
   bench_nadav_home:
     name: "Bench: Nadav is home"
     icon: mdi:home-account

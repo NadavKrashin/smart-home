@@ -90,7 +90,7 @@ stay local and never go through it.
 | Govee TV backlight T2 | 1 | Living room |
 | Govee floor lamp (owned) | 1 | Living room |
 | Roborock Qrevo Edge 5V1 | 1 | |
-| Switcher Smart Plug | 3 | Washing machine, living arc lamp, office desk |
+| Switcher Smart Plug | 2 | Washing machine, office desk |
 | SMLIGHT SLZB-06 Zigbee coordinator | 1 | Next to the router, Ethernet |
 | Zigbee motion sensor | 3 | Corridor, entrance, office |
 | Zigbee door/window sensor | 2 | Front door, balcony door |
@@ -164,8 +164,9 @@ stay warm white.
 - HomePod announcements and pausing the TV are added once those devices are paired.
 - No house-mode helper.
 - Master bedroom: a third SwitchBot Curtain 3, opened by Morning on workdays.
-- Good night: both bedside lamps. The arc lamp's plug is switched on by the
-  scenes that use the lamp.
+- Good night: both bedside lamps.
+- The living arc lamp is a WiZ bulb, `light.living_arc_lamp`, with no smart
+  plug (owner, 3 Dec 2026).
 
 ### Extras
 
@@ -228,8 +229,8 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
   `light.office_ceiling`, `light.guest_ceiling`
 - Covers and climate: `cover.living_curtain_left`, `cover.living_curtain_right`,
   `cover.master_curtain`, `climate.living_ac`
-- Plugs: `switch.laundry_washer`, `switch.office_desk`, `switch.living_arc_plug`,
-  and the washer plug's power reading `sensor.laundry_washer_power`
+- Plugs: `switch.laundry_washer`, `switch.office_desk`, and the washer plug's
+  power reading `sensor.laundry_washer_power`
 - Sensors: `binary_sensor.front_door`, `binary_sensor.balcony_door`,
   `binary_sensor.corridor_motion`, `binary_sensor.entrance_motion`,
   `binary_sensor.office_motion`, `sensor.living_temperature`, `sensor.oref_alert`
