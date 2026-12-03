@@ -23,11 +23,12 @@ template:
 automation:
   - id: balcony_watering_reminder
     alias: Balcony watering reminder
-    description: Every three days, a reminder to water the olive trees, skipped if it rained in the last 24 hours.
+    description: >-
+      Every three days at the reminder time, a reminder to water the olive
+      trees, skipped if it rained in the last 24 hours.
     triggers:
-      # chosen: 18:00
       - trigger: time
-        at: "18:00:00"
+        at: input_datetime.balcony_watering_time
     conditions:
       # Three days since this last ran. A day skipped for rain counts as a
       # watering, so the next reminder is three days after it.

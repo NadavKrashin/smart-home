@@ -3,7 +3,19 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { allDevices, AWAY, doorMarks, GUEST_MODE, HOLIDAY_MODE, rooms, routines, scenes, WAKE_TIME } from "./home";
+import {
+  allDevices,
+  AWAY,
+  doorMarks,
+  GUEST_MODE,
+  HOLIDAY_MODE,
+  rooms,
+  routines,
+  SETUP_AUTOMATIONS,
+  scenes,
+  times,
+  WAKE_TIME,
+} from "./home";
 
 const plan = readFileSync(new URL("../../docs/plan.md", import.meta.url), "utf8");
 
@@ -28,10 +40,16 @@ describe("home.ts matches docs/plan.md", () => {
   });
 
   it("has a toggle for every routine, and only for routines the plan names", () => {
-    const planned = ids(defined).filter((id) => id.startsWith("automation."));
+    const planned = ids(defined).filter((id) => id.startsWith("automation.") && !SETUP_AUTOMATIONS.includes(id));
     expect(planned.length).toBeGreaterThan(0);
     expect(routines.map((routine) => routine.id).sort()).toEqual(planned.sort());
-    expect(ids(defined)).toEqual(expect.arrayContaining([WAKE_TIME, HOLIDAY_MODE, GUEST_MODE]));
+    expect(ids(defined)).toEqual(expect.arrayContaining([HOLIDAY_MODE, GUEST_MODE, ...SETUP_AUTOMATIONS]));
+  });
+
+  it("has a picker for every time the plan names", () => {
+    const planned = ids(defined).filter((id) => id.startsWith("input_datetime."));
+    expect(times.map((time) => time.id).sort()).toEqual(planned.sort());
+    expect(planned).toContain(WAKE_TIME);
   });
 
   it("has a button for every scene script, and only for scenes the plan names", () => {

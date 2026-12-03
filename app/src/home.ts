@@ -193,12 +193,30 @@ export interface Routine {
   safety?: boolean;
 }
 
+/** A time of day the routines use, changed on the Routines screen. */
+export interface TimeSetting {
+  /** `input_datetime.*` with a time only. */
+  id: string;
+  name: string;
+  does: string;
+}
+
 export const WAKE_TIME = "input_datetime.wake_time";
 export const HOLIDAY_MODE = "input_boolean.holiday_mode";
 
 // Every automation of plan.md section 4, grouped by where it happens. The
 // logic is in ha-config/packages; the app only switches them on and off.
-export const routineGroups: { place: string; routines: Routine[] }[] = [
+export interface RoutineGroup {
+  place: string;
+  routines: Routine[];
+  /** The times these routines use, shown under them. */
+  times?: TimeSetting[];
+}
+
+/** Sets the default times once; not a routine, so it has no switch. */
+export const SETUP_AUTOMATIONS = ["automation.home_default_times"];
+
+export const routineGroups: RoutineGroup[] = [
   {
     place: "Living room",
     routines: [
@@ -229,17 +247,26 @@ export const routineGroups: { place: string; routines: Routine[] }[] = [
       {
         id: "automation.corridor_night_path",
         name: "Night path",
-        does: "Corridor motion from 23:00 to sunrise: light at 10%, off two minutes later",
+        does: "Corridor motion at night: light at 10%, off two minutes later",
       },
       { id: "automation.entrance_button", name: "Entrance button", does: "Press: Away. Hold: all lights off" },
       { id: "automation.entrance_welcome", name: "Welcome", does: "Front door opens after dark and nobody was home: Welcome" },
     ],
+    times: [{ id: "input_datetime.home_night_start", name: "Night starts", does: "Night lasts until sunrise" }],
   },
   {
     place: "Office",
     routines: [
-      { id: "automation.office_motion_focus", name: "Focus on motion", does: "Motion on workdays, 9 to 6: Focus" },
+      {
+        id: "automation.office_motion_focus",
+        name: "Focus on motion",
+        does: "Motion during work hours, Sunday to Thursday: Focus",
+      },
       { id: "automation.office_idle_off", name: "Idle off", does: "15 minutes without motion: light and desk plug off" },
+    ],
+    times: [
+      { id: "input_datetime.office_work_start", name: "Work starts", does: "Work hours, Sunday to Thursday" },
+      { id: "input_datetime.office_work_end", name: "Work ends", does: "Work hours, Sunday to Thursday" },
     ],
   },
   {
@@ -264,9 +291,10 @@ export const routineGroups: { place: string; routines: Routine[] }[] = [
       {
         id: "automation.balcony_watering_reminder",
         name: "Watering reminder",
-        does: "Every three days at 18:00, unless it rained in the last day",
+        does: "Every three days, unless it rained in the last day",
       },
     ],
+    times: [{ id: "input_datetime.balcony_watering_time", name: "Reminder time", does: "When the watering reminder comes" }],
   },
   {
     place: "Chores",
@@ -286,13 +314,24 @@ export const routineGroups: { place: string; routines: Routine[] }[] = [
       {
         id: "automation.home_holiday_lights",
         name: "Holiday lights",
-        does: "In Holiday mode, lamps come on in the evening and go off late, at varied times",
+        does: "In Holiday mode, lamps come on after sunset and go off late, at varied times",
+      },
+    ],
+    times: [
+      {
+        id: "input_datetime.home_holiday_lights_off",
+        name: "Holiday lights off",
+        does: "They go off within the hour after this",
       },
     ],
   },
 ];
 
 export const routines: Routine[] = routineGroups.flatMap((group) => group.routines);
+export const times: TimeSetting[] = [
+  { id: WAKE_TIME, name: "Wake time", does: "The bedroom starts to fade up 15 minutes before" },
+  ...routineGroups.flatMap((group) => group.times ?? []),
+];
 
 /** The room the Home Front alert routine lights up (the shelter). */
 export const SHELTER_ROOM = "guest";

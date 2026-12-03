@@ -56,8 +56,10 @@ the vacuum and Home Front alerts show as small marks.
 Tap a room to change it: lights (on, brightness, warmth), curtains, the AC
 (mode, temperature) and plugs. The nine scenes are a row of buttons on the Home
 screen and large buttons, with what each one does, on the Scenes screen. The
-Routines screen has the wake time, Guest and Holiday mode, and every automation
-as a switch with one line saying what it does.
+Routines screen has the wake time, Guest and Holiday mode, every automation
+as a switch with one line saying what it does, and the times the routines use
+(work hours, night, watering reminder, holiday lights off), each under its
+routines.
 
 ```sh
 make dev          # dev server with hot reload on http://localhost:5173, using the bench

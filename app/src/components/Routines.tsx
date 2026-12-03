@@ -3,14 +3,14 @@
 
 import { useEffect, useState } from "preact/hooks";
 import { call, entities, now, status } from "../hass";
-import { GUEST_MODE, HOLIDAY_MODE, type Routine, routineGroups, WAKE_TIME } from "../home";
+import { GUEST_MODE, HOLIDAY_MODE, type Routine, routineGroups, type TimeSetting, times, WAKE_TIME } from "../home";
 import { canControl, lastRan, timeValue } from "../model";
 import { Toggle } from "./controls";
 
 const online = () => status.value === "online";
 
-function WakeTime() {
-  const entity = entities.value[WAKE_TIME];
+function TimeRow({ setting }: { setting: TimeSetting }) {
+  const entity = entities.value[setting.id];
   const actual = timeValue(entity?.state);
   // While the picker is open the user's choice wins; Home Assistant's value
   // comes back once it has been saved.
@@ -20,19 +20,20 @@ function WakeTime() {
   const save = (value: string) => {
     if (!value || value === actual) return;
     setDraft(value);
-    void call("input_datetime.set_datetime", WAKE_TIME, { time: `${value}:00` }).then((ok) => {
+    void call("input_datetime.set_datetime", setting.id, { time: `${value}:00` }).then((ok) => {
       if (!ok) setDraft(null);
     });
   };
 
+  const inputId = setting.id.replace(".", "-");
   return (
-    <li class="routine" data-entity={WAKE_TIME}>
-      <label class="routine-text" for="wake-time">
-        <span class="routine-name">Wake time</span>
-        <span class="routine-does">The bedroom starts to fade up 15 minutes before</span>
+    <li class="routine" data-entity={setting.id}>
+      <label class="routine-text" for={inputId}>
+        <span class="routine-name">{setting.name}</span>
+        <span class="routine-does">{setting.does}</span>
       </label>
       <input
-        id="wake-time"
+        id={inputId}
         class="time-input"
         type="time"
         step={60}
@@ -93,7 +94,7 @@ export function Routines() {
     <main class="routines-screen">
       <section class="routine-group" aria-label="Settings">
         <ul>
-          <WakeTime />
+          <TimeRow setting={times.find((time) => time.id === WAKE_TIME)!} />
           <Switch id={GUEST_MODE} name="Guest mode" does="Someone else is home: Away does nothing and the vacuum waits" />
           <Switch id={HOLIDAY_MODE} name="Holiday mode" does="Away for days: lamps come on in the evenings" />
         </ul>
@@ -104,6 +105,9 @@ export function Routines() {
           <ul>
             {group.routines.map((routine) => (
               <RoutineRow key={routine.id} routine={routine} />
+            ))}
+            {group.times?.map((setting) => (
+              <TimeRow key={setting.id} setting={setting} />
             ))}
           </ul>
         </section>

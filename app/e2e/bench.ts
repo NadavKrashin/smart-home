@@ -117,4 +117,6 @@ export async function rest() {
   await call("switch.turn_on", "switch.living_arc_plug");
   await call("input_boolean.turn_off", ["input_boolean.guest_mode", "input_boolean.holiday_mode"]);
   await call("automation.turn_on", "all");
+  // The default times, from their one source (trigger skips its once-only condition).
+  await call("automation.trigger", "automation.home_default_times");
 }

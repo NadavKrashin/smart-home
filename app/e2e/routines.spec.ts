@@ -72,6 +72,28 @@ test("the wake time is set from the app", async ({ page }) => {
   await expect(picker).toHaveValue("07:15");
 });
 
+test("the times the routines use are set here", async ({ page }) => {
+  const office = page.getByRole("region", { name: "Office" });
+  await office.getByLabel("Work starts").fill("08:30");
+  await expect.poll(() => is("input_datetime.office_work_start")).toBe("08:30:00");
+  await call("input_datetime.set_datetime", "input_datetime.office_work_start", { time: "09:00:00" });
+  await expect(office.getByLabel("Work starts")).toHaveValue("09:00");
+
+  for (const [place, label, id] of [
+    ["Office", "Work ends", "input_datetime.office_work_end"],
+    ["Corridor and entrance", "Night starts", "input_datetime.home_night_start"],
+    ["Balcony", "Reminder time", "input_datetime.balcony_watering_time"],
+    ["Whole home", "Holiday lights off", "input_datetime.home_holiday_lights_off"],
+  ]) {
+    const picker = page.getByRole("region", { name: place }).getByLabel(label);
+    await expect(picker, label).toHaveValue(/^\d{2}:\d{2}$/);
+    const before = await is(id);
+    await picker.fill("20:15");
+    await expect.poll(() => is(id), label).toBe("20:15:00");
+    await call("input_datetime.set_datetime", id, { time: before });
+  }
+});
+
 test("Guest and Holiday mode are switched here", async ({ page }) => {
   await page.getByRole("switch", { name: "Guest mode" }).click();
   await expect.poll(() => is("input_boolean.guest_mode")).toBe("on");

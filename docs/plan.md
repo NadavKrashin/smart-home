@@ -153,11 +153,14 @@ stay warm white.
 
 - Weekdays and workdays: Sunday to Thursday. Work hours: 09:00 to 18:00.
 - "At night" for the corridor path light: 23:00 until sunrise.
+- Every time of day the routines use can be changed in the app. Defaults:
+  wake time 07:00, work 09:00 to 18:00, night from 23:00, watering reminder at
+  18:00, holiday lights off from 22:30.
 - Reading light (nightstand, two presses): both bedside lamps, 40%, 2700K.
 - Every button's hold: all lights off; the AC and plugs stay as they are.
 - Balcony door pausing the AC: the AC comes back on when the door closes.
 - Laundry done: below 3 W for three minutes after a run above 10 W.
-- Watering reminder: every three days, skipped if it rained in the last 24 hours.
+- Watering reminder: every three days at 18:00, skipped if it rained in the last 24 hours.
 - HomePod announcements and pausing the TV are added once those devices are paired.
 - No house-mode helper.
 - Master bedroom: a third SwitchBot Curtain 3, opened by Morning on workdays.
@@ -252,6 +255,10 @@ YAML in `ha-config/` creates them, so their ids are fixed there.
 Added for milestone 4 (not in the doc yet):
 
 - All lights off (every button's hold): `script.home_lights_off`
+- Times, set on the Routines screen: `input_datetime.office_work_start`,
+  `input_datetime.office_work_end`, `input_datetime.home_night_start`,
+  `input_datetime.balcony_watering_time`, `input_datetime.home_holiday_lights_off`.
+  Their defaults are set once by `automation.home_default_times`.
 - Time windows and presence: `binary_sensor.home_workday` (Sunday to Thursday),
   `binary_sensor.office_work_hours` (workdays 09:00 to 18:00),
   `binary_sensor.home_night` (23:00 to sunrise), `binary_sensor.home_occupied`

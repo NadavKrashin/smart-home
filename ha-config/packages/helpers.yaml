@@ -10,12 +10,78 @@ input_boolean:
     name: Holiday mode
     icon: mdi:beach
 
+# Every clock time the routines use is a helper, so it can be changed on the
+# app's Routines screen. No `initial:` (it would reset them on every restart):
+# the first start sets the defaults instead (automation below).
 input_datetime:
   wake_time:
     name: Wake time
     has_date: false
     has_time: true
     icon: mdi:alarm
+
+  office_work_start:
+    name: Work starts
+    has_date: false
+    has_time: true
+    icon: mdi:briefcase-clock-outline
+
+  office_work_end:
+    name: Work ends
+    has_date: false
+    has_time: true
+    icon: mdi:briefcase-clock-outline
+
+  # Night lasts from this time until sunrise.
+  home_night_start:
+    name: Night starts
+    has_date: false
+    has_time: true
+    icon: mdi:weather-night
+
+  balcony_watering_time:
+    name: Watering reminder time
+    has_date: false
+    has_time: true
+    icon: mdi:watering-can-outline
+
+  # Holiday lights go off at a random moment in the hour after this.
+  home_holiday_lights_off:
+    name: Holiday lights off
+    has_date: false
+    has_time: true
+    icon: mdi:lamp-outline
+
+automation:
+  # The default times (agreed 3 Dec 2026), set once: the first time Home
+  # Assistant starts or reloads automations with this config. After that the
+  # app owns them. A time added later needs its default set in the app.
+  - id: home_default_times
+    alias: Home default times
+    description: Sets the default times once, the first time this config runs.
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+    conditions:
+      - condition: template
+        value_template: "{{ this.attributes.last_triggered is none }}"
+    actions:
+      - repeat:
+          for_each:
+            - {entity: input_datetime.wake_time, time: "07:00:00"}
+            - {entity: input_datetime.office_work_start, time: "09:00:00"}
+            - {entity: input_datetime.office_work_end, time: "18:00:00"}
+            - {entity: input_datetime.home_night_start, time: "23:00:00"}
+            - {entity: input_datetime.balcony_watering_time, time: "18:00:00"}
+            - {entity: input_datetime.home_holiday_lights_off, time: "22:30:00"}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: "{{ repeat.item.entity }}"
+              data:
+                time: "{{ repeat.item.time }}"
 
 script:
   # The one place that decides how a message reaches Nadav. Scenes and routines
@@ -76,21 +142,33 @@ template:
         icon: mdi:briefcase-outline
         state: "{{ now().isoweekday() in [7, 1, 2, 3, 4] }}"
 
+      # Workdays, from "Work starts" to "Work ends".
       - default_entity_id: binary_sensor.office_work_hours
         unique_id: office_work_hours
         name: Work hours
         icon: mdi:clock-outline
         state: >-
+          {% set start = states('input_datetime.office_work_start') %}
+          {% set end = states('input_datetime.office_work_end') %}
           {{ is_state('binary_sensor.home_workday', 'on')
-             and today_at('09:00') <= now() < today_at('18:00') }}
+             and ':' in start and ':' in end
+             and today_at(start) <= now() < today_at(end) }}
 
-      # From 23:00 until sunrise.
+      # From "Night starts" until sunrise. A start after midnight (00:30)
+      # means the dark part of the morning from then on.
       - default_entity_id: binary_sensor.home_night
         unique_id: home_night
         name: Night
         icon: mdi:weather-night
         state: >-
-          {{ now().hour >= 23 or (now().hour < 12 and is_state('sun.sun', 'below_horizon')) }}
+          {% set setting = states('input_datetime.home_night_start') %}
+          {% set start = today_at(setting if ':' in setting else '23:00') %}
+          {% set dark_morning = now().hour < 12 and is_state('sun.sun', 'below_horizon') %}
+          {% if start.hour >= 12 %}
+            {{ now() >= start or dark_morning }}
+          {% else %}
+            {{ now() >= start and dark_morning }}
+          {% endif %}
 
       # Nadav is home, or Guest mode says someone else is.
       - default_entity_id: binary_sensor.home_occupied

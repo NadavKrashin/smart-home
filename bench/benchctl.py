@@ -9,6 +9,7 @@ Standard library only, so it runs anywhere Python 3 does (laptop and CI).
 Only ever talks to the bench: the URL is fixed to localhost on purpose.
 """
 
+import datetime
 import json
 import pathlib
 import re
@@ -18,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zoneinfo
 
 URL = "http://127.0.0.1:8123"
 CLIENT_ID = URL + "/"
@@ -358,6 +360,17 @@ def last_run(bench, entity_id):
     return (bench.state(entity_id) or {"attributes": {}})["attributes"].get("last_triggered")
 
 
+# The times the app can change, with the defaults home_default_times sets
+# once (ha-config/packages/helpers.yaml).
+DEFAULT_TIMES = {
+    "input_datetime.wake_time": "07:00:00",
+    "input_datetime.office_work_start": "09:00:00",
+    "input_datetime.office_work_end": "18:00:00",
+    "input_datetime.home_night_start": "23:00:00",
+    "input_datetime.balcony_watering_time": "18:00:00",
+    "input_datetime.home_holiday_lights_off": "22:30:00",
+}
+
 SCENES = ["morning", "evening", "dinner", "movie", "focus", "good_night", "away", "welcome"]
 
 
@@ -533,6 +546,8 @@ def smoke_routines(bench, expect):
 
     print("Routines:")
     reset(bench)
+    for entity_id in DEFAULT_TIMES:
+        expect(f"A time is set: {entity_id}", entity_id, lambda s: s["state"] not in ("unknown", "00:00:00"))
     closed = lambda s: s["state"] == "closed"  # noqa: E731
 
     # --- Buttons
@@ -669,6 +684,22 @@ def smoke_routines(bench, expect):
     stays("Outside work hours, office motion: nothing", "light.office_ceiling", off)
     helper("office_motion", False)
     unforce("binary_sensor.office_work_hours")
+
+    # Work hours follow the times set in the app.
+    local = datetime.datetime.now(zoneinfo.ZoneInfo("Asia/Jerusalem"))
+    if 1 <= local.hour <= 21:  # an hour either side without crossing midnight
+        hhmm = lambda delta: (local + datetime.timedelta(hours=delta)).strftime("%H:%M:00")  # noqa: E731
+        force("binary_sensor.home_workday", "on")
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_start", time=hhmm(-1))
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_end", time=hhmm(1))
+        expect("Work hours set around now: in work hours", "binary_sensor.office_work_hours", lambda s: s["state"] == "on")
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_start", time=hhmm(1))
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_end", time=hhmm(2))
+        expect("Work hours moved later: not in work hours", "binary_sensor.office_work_hours", off)
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_start", time="09:00:00")
+        bench.call("input_datetime.set_datetime", "input_datetime.office_work_end", time="18:00:00")
+        unforce("binary_sensor.home_workday")
+        unforce("binary_sensor.office_work_hours")
 
     # --- Home Front alert
     reset(bench)

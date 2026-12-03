@@ -113,6 +113,11 @@ App notes:
   alias, so keep aliases. Each is listed in plan.md's naming convention and in
   `routineGroups` in `home.ts` (the Routines screen); `home.test.ts` keeps them
   equal. Time windows and "someone home" are binary sensors in `helpers.yaml`.
+- Every clock time a routine uses is an `input_datetime` helper in
+  `helpers.yaml`, changed on the Routines screen (`times` in `home.ts`, listed
+  in plan.md; `home.test.ts` keeps them equal). `automation.home_default_times`
+  sets the defaults once, on first start; after that the owner's choices stay.
+  To change a default, edit it there and in `DEFAULT_TIMES` in `benchctl.py`.
 - `make smoke` drives every routine. It can't fake time: it starts time-based
   routines with `automation.trigger` and overwrites the time-window sensors for
   the moment of the test (`force` / `unforce` in `benchctl.py`).
