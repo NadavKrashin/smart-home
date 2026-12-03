@@ -1,0 +1,305 @@
+# Scenes (plan.md section 4).
+#
+# Each scene is a script, `script.scene_<name>`, because several of them are
+# sequences (fade, wait, message) that a plain Home Assistant scene cannot do.
+# The app, Siri and the routines all start a scene the same way:
+# `script.turn_on` on its entity.
+#
+# This file is only "what happens". What starts a scene (sunset, wake time,
+# buttons, leaving home) is the routines' job. The ninth scene, Guest mode, is
+# the switch `input_boolean.guest_mode` in helpers.yaml.
+#
+# Lights are always warm white: brightness and colour temperature only.
+# Levels the plan does not give are marked "chosen"; change them here.
+
+script:
+  scene_morning:
+    alias: Morning
+    icon: mdi:weather-sunset-up
+    description: Bedroom bulbs fade up, curtains open, living room to soft daylight.
+    mode: restart
+    fields:
+      fade_minutes:
+        name: Fade minutes
+        description: >-
+          Minutes the bedroom bulbs take to fade up before the rest happens.
+          0 (the app button) is immediate; the wake-time routine passes 15.
+        default: 0
+        selector:
+          number:
+            min: 0
+            max: 30
+    sequence:
+      - action: script.turn_off
+        target:
+          entity_id: script.scene_good_night
+      - variables:
+          minutes: "{{ fade_minutes | default(0) | int(0) }}"
+          # chosen: the bedroom ends at 70%
+          bedroom_pct: 70
+      - repeat:
+          count: "{{ minutes }}"
+          sequence:
+            - action: light.turn_on
+              target: &bedside
+                entity_id:
+                  - light.master_bedside_left
+                  - light.master_bedside_right
+              data:
+                brightness_pct: "{{ [1, (bedroom_pct * repeat.index / (minutes + 1)) | round | int] | max }}"
+                color_temp_kelvin: 2700
+            - delay:
+                minutes: 1
+      - action: light.turn_on
+        target: *bedside
+        data:
+          brightness_pct: "{{ bedroom_pct }}"
+          color_temp_kelvin: 2700
+      - action: cover.open_cover
+        target: &curtains
+          entity_id:
+            - cover.living_curtain_left
+            - cover.living_curtain_right
+      # chosen: "soft daylight" is 4000K at 60%
+      - action: light.turn_on
+        target: &living_lamps
+          entity_id:
+            - light.living_arc_lamp
+            - light.living_mushroom_lamp
+            - light.govee_floor_lamp
+        data:
+          brightness_pct: 60
+          color_temp_kelvin: 4000
+
+  scene_evening:
+    alias: Evening
+    icon: mdi:weather-sunset-down
+    description: Lamps on at warm 2700K, TV backlight warm, curtains closed once it is dark.
+    mode: restart
+    sequence:
+      - &stop_morning
+        action: script.turn_off
+        target:
+          entity_id: script.scene_morning
+      # chosen: lamps at 60%, backlight at 40%
+      - action: light.turn_on
+        target: *living_lamps
+        data:
+          brightness_pct: 60
+          color_temp_kelvin: 2700
+      - action: light.turn_on
+        target:
+          entity_id: light.living_tv_backlight
+        data:
+          brightness_pct: 40
+          color_temp_kelvin: 2700
+      # The curtains close 30 minutes after sunset. Started at sunset this
+      # leaves them open (the routine closes them later); started later in the
+      # evening it closes them right away.
+      - if:
+          - or:
+              - condition: sun
+                after: sunset
+                after_offset: "00:30:00"
+              - condition: sun
+                before: sunrise
+        then:
+          - action: cover.close_cover
+            target: *curtains
+
+  scene_dinner:
+    alias: Dinner
+    icon: mdi:silverware-fork-knife
+    description: Dining pendant 40%, living lamps 30%, TV light off.
+    mode: restart
+    sequence:
+      - *stop_morning
+      - action: light.turn_on
+        target:
+          entity_id: light.dining_pendant
+        data:
+          brightness_pct: 40
+          color_temp_kelvin: 2700
+      - action: light.turn_on
+        target: *living_lamps
+        data:
+          brightness_pct: 30
+          color_temp_kelvin: 2700
+      - action: light.turn_off
+        target:
+          entity_id: light.living_tv_backlight
+
+  scene_movie:
+    alias: Movie
+    icon: mdi:movie-open
+    description: Curtains close, everything off except the TV backlight and the arc lamp at 10%.
+    mode: restart
+    sequence:
+      - *stop_morning
+      - action: cover.close_cover
+        target: *curtains
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.living_mushroom_lamp
+            - light.govee_floor_lamp
+            - light.dining_pendant
+            - light.corridor_ceiling
+            - light.entrance_ceiling
+            - light.master_bedside_left
+            - light.master_bedside_right
+            - light.office_ceiling
+            - light.guest_ceiling
+      # chosen: the backlight is at 20%
+      - action: light.turn_on
+        target:
+          entity_id: light.living_tv_backlight
+        data:
+          brightness_pct: 20
+          color_temp_kelvin: 2700
+      - action: light.turn_on
+        target:
+          entity_id: light.living_arc_lamp
+        data:
+          brightness_pct: 10
+          color_temp_kelvin: 2700
+
+  scene_focus:
+    alias: Focus
+    icon: mdi:desk-lamp
+    description: Office light cool 4000K at full, desk plug on.
+    mode: restart
+    sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.office_ceiling
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 4000
+      - action: switch.turn_on
+        target:
+          entity_id: switch.office_desk
+
+  scene_good_night:
+    alias: Good night
+    icon: mdi:weather-night
+    description: >-
+      Everything off, bedside lamps 10% for two minutes, then off. One message
+      if the balcony door is open or the AC is on.
+    mode: restart
+    fields:
+      bedside_seconds:
+        name: Bedside seconds
+        description: How long the bedside lamps stay on.
+        default: 120
+        selector:
+          number:
+            min: 0
+            max: 600
+    sequence:
+      - *stop_morning
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.living_arc_lamp
+            - light.living_mushroom_lamp
+            - light.living_tv_backlight
+            - light.govee_floor_lamp
+            - light.dining_pendant
+            - light.corridor_ceiling
+            - light.entrance_ceiling
+            - light.office_ceiling
+            - light.guest_ceiling
+      # The plan says "bedside lamp" without a side, so this uses both.
+      - action: light.turn_on
+        target: *bedside
+        data:
+          brightness_pct: 10
+          color_temp_kelvin: 2700
+      - variables:
+          left_as_is: >-
+            {{ (['the balcony door is open'] if is_state('binary_sensor.balcony_door', 'on') else [])
+               + (['the AC is on'] if states('climate.living_ac') not in ['off', 'unavailable', 'unknown'] else []) }}
+      - if: "{{ left_as_is | count > 0 }}"
+        then:
+          - action: script.notify_nadav
+            data:
+              title: Good night
+              message: "Heads up: {{ left_as_is | join(' and ') }}."
+      - delay:
+          seconds: "{{ bedside_seconds | default(120) | int(120) }}"
+      - action: light.turn_off
+        target: *bedside
+
+  scene_away:
+    alias: Away
+    icon: mdi:home-export-outline
+    description: All lights and the AC off, vacuum starts if it has not run today, message if a door was left open.
+    mode: restart
+    sequence:
+      # Guest mode: someone is still home, so Away does nothing and the vacuum waits.
+      - condition: state
+        entity_id: input_boolean.guest_mode
+        state: "off"
+      - action: script.turn_off
+        target:
+          entity_id:
+            - script.scene_morning
+            - script.scene_good_night
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.living_arc_lamp
+            - light.living_mushroom_lamp
+            - light.living_tv_backlight
+            - light.govee_floor_lamp
+            - light.dining_pendant
+            - light.corridor_ceiling
+            - light.entrance_ceiling
+            - light.master_bedside_left
+            - light.master_bedside_right
+            - light.office_ceiling
+            - light.guest_ceiling
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.living_ac
+        data:
+          hvac_mode: "off"
+      - variables:
+          open_doors: >-
+            {{ (['front door'] if is_state('binary_sensor.front_door', 'on') else [])
+               + (['balcony door'] if is_state('binary_sensor.balcony_door', 'on') else []) }}
+          vacuum_ran_today: >-
+            {% set last = states('sensor.vacuum_last_run') | as_datetime(none) %}
+            {{ last is not none and (last | as_local).date() == now().date() }}
+      - if: "{{ open_doors | count > 0 }}"
+        then:
+          - action: script.notify_nadav
+            data:
+              title: Away
+              message: >-
+                You left the {{ open_doors | join(' and the ') }} open.
+      # Last, and allowed to fail: the vacuum needs the internet.
+      - if: "{{ not vacuum_ran_today }}"
+        then:
+          - action: vacuum.start
+            continue_on_error: true
+            target:
+              entity_id: vacuum.roborock
+
+  scene_welcome:
+    alias: Welcome
+    icon: mdi:home-import-outline
+    description: Entrance and hallway on, then Evening.
+    mode: restart
+    sequence:
+      # chosen: 70%
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.entrance_ceiling
+            - light.corridor_ceiling
+        data:
+          brightness_pct: 70
+          color_temp_kelvin: 2700
+      - action: script.scene_evening

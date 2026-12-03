@@ -217,6 +217,21 @@ Entity ids are `<domain>.<room>_<thing>`, set when each device is paired.
 - Buttons: `event.sofa_button`, `event.nightstand_button`, `event.entrance_button`
 - Other: `vacuum.roborock`, `person.nadav`
 
+#### Entities the config defines
+
+Added for milestone 3; not in the doc yet. These are not paired devices: the
+YAML in `ha-config/` creates them, so their ids are fixed there.
+
+- Scenes, one script each: `script.scene_morning`, `script.scene_evening`,
+  `script.scene_dinner`, `script.scene_movie`, `script.scene_focus`,
+  `script.scene_good_night`, `script.scene_away`, `script.scene_welcome`. Guest
+  mode, the ninth scene, is the switch `input_boolean.guest_mode`.
+- Helpers: `input_boolean.guest_mode`, `input_boolean.holiday_mode`,
+  `input_datetime.wake_time`
+- Messages: `script.notify_nadav`, the one place that decides how a message
+  reaches the phone.
+- Vacuum: `sensor.vacuum_last_run`, when it last started cleaning (Away reads it).
+
 ### Floor plan coordinates
 
 In cm, origin at the kitchen's inner north-west corner, x to the east, y to the

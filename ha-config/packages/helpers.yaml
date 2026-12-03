@@ -16,3 +16,33 @@ input_datetime:
     has_date: false
     has_time: true
     icon: mdi:alarm
+
+script:
+  # The one place that decides how a message reaches Nadav. Scenes and routines
+  # call this, never a notify service directly.
+  #
+  # For now the message goes to Home Assistant's own notification panel. Once
+  # the Companion app is on the iPhone (it creates the phone's notify action
+  # under a name that depends on the phone), add that action here.
+  notify_nadav:
+    alias: Notify Nadav
+    icon: mdi:message-outline
+    mode: queued
+    fields:
+      title:
+        name: Title
+        required: true
+        selector:
+          text:
+      message:
+        name: Message
+        required: true
+        selector:
+          text:
+    sequence:
+      - action: persistent_notification.create
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          # One message per topic: a repeat replaces the old one.
+          notification_id: "notify_nadav_{{ title | slugify }}"

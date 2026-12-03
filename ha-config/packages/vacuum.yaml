@@ -1,0 +1,15 @@
+# Vacuum (plan.md section 4). The routines come with milestone 4.
+
+template:
+  # When the vacuum last started cleaning, however it was started. The Away
+  # scene reads it for "starts if it hasn't run today". It survives restarts.
+  - triggers:
+      - trigger: state
+        entity_id: vacuum.roborock
+        to: cleaning
+    sensor:
+      - default_entity_id: sensor.vacuum_last_run
+        unique_id: vacuum_last_run
+        name: Vacuum last run
+        device_class: timestamp
+        state: "{{ now() }}"
