@@ -5,7 +5,7 @@ BENCHCTL := python3 bench/benchctl.py
 
 .PHONY: help bench bench-down bench-reset bench-logs reload press \
 	lint lint-yaml lint-python lint-shell check smoke smoke-quick test \
-	dev app-build app-test e2e
+	dev app-build app-lint app-test e2e
 
 # One bench, one Docker project: targets must not run side by side (`make -j`).
 .NOTPARALLEL:
@@ -37,7 +37,7 @@ press: ## Simulate a button: make press BUTTON=sofa PRESS=double
 	@$(BENCHCTL) press $(BUTTON) $(PRESS)
 
 # Needs yamllint, ruff and shellcheck on the PATH (README; CI pins the versions).
-# The app's own lint, when it has one, joins this list.
+# The app has its own: make app-lint.
 lint: lint-yaml lint-python lint-shell ## Lint: YAML, the bench's Python and shell
 
 lint-yaml:
@@ -72,10 +72,13 @@ dev: app/node_modules bench ## App dev server with hot reload, talking to the be
 app-build: app/node_modules ## Type-check and build the app into app/dist
 	cd app && npm run build
 
+app-lint: app/node_modules ## App lint (Biome) and type-check
+	cd app && npm run lint && npm run typecheck
+
 app-test: app/node_modules ## App unit tests (includes: app matches docs/plan.md)
 	cd app && npm test
 
 e2e: app-build bench ## Browser tests: the built app, served by the bench
 	cd app && npx playwright test
 
-test: lint check app-test smoke e2e ## Everything CI runs
+test: lint check app-lint app-test smoke e2e ## Everything CI runs

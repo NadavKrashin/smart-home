@@ -14,7 +14,7 @@ import zoneinfo
 from smoke import Tester, check, dimmer_than, is_state, lit, off, on, planned, planned_entities
 
 # The default times that automation.home_default_times sets on a fresh install
-# (ha-config/packages/helpers.yaml, and plan.md's "Defaults agreed with the
+# (ha-config/packages/helpers.yaml, and plan.md's "Details agreed with the
 # owner"). Checked below, so a default changed in one place fails here.
 DEFAULT_TIMES = {
     "input_datetime.wake_time": "07:00:00",
