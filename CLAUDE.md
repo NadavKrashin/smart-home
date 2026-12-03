@@ -41,6 +41,16 @@ Section 5 is the build brief and its milestones.
 - Prefer core HA integrations; HACS only where plan.md names it, with
   pinned versions.
 - Ask before choosing anything the plan leaves open.
+- Talk to your home (milestone 6): the Anthropic API key lives only in Home
+  Assistant's config entry, never in the app, the repo or CI. Buttons, scenes
+  and automations must never depend on the conversation agent. Never expose
+  `sensor.oref_alert` or anything safety-related to Assist.
+
+## Status
+
+Milestones 1 (test bench) and 2 (read-only dashboard) are done. Next: 3
+(control). "Talk to your home" is milestone 6, built after deploy; don't fold
+it into earlier milestones.
 
 ## Open questions (ask when relevant)
 

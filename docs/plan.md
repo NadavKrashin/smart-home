@@ -10,8 +10,9 @@ and are left out of this copy.
 One hub runs the whole apartment: Home Assistant on the owner's Mac mini.
 Lights, curtains, plugs, sensors and a robot vacuum connect to it. A custom
 control app (this repo) sits on top, and Siri reaches the same devices through
-Apple Home. Nothing needs rewiring: every device is a bulb, a plug, a clip-on
-motor or a stick-on battery sensor.
+Apple Home. A "Talk to your home" chat box, powered by Claude, handles anything
+the buttons and scenes don't cover. Nothing needs rewiring: every device is a
+bulb, a plug, a clip-on motor or a stick-on battery sensor.
 
 - Household: one person; his girlfriend stays sometimes (hence Guest mode).
 - Phone: iPhone + Siri.
@@ -23,7 +24,7 @@ motor or a stick-on battery sensor.
 
 ```
  Apple Home + Siri          Control app (this repo)        Remote access
- iPhone, HomePod mini       iPhone PWA + wall tablet       Tailscale
+ iPhone, HomePod mini       iPhone + iPad PWA              Tailscale
         |  HomeKit Bridge          |  WebSocket API              |  VPN
         +--------------------------+-----------------------------+
                                    |
@@ -37,13 +38,13 @@ motor or a stick-on battery sensor.
    Switcher plugs    Ethernet         curtain motors x2     Home Front alerts
    Govee floor lamp  motion x3        living-room AC (IR)   iPhone presence
    + TV backlight    door x2          temp + humidity
-                     buttons x3
+                     buttons x3                             Claude (chat box)
                      leak x2 (day 2)
 ```
 
 Lights, plugs, sensors, buttons, curtains and the AC are controlled locally and
-keep working when the internet is down. Only the vacuum and the alert feed need
-the internet.
+keep working when the internet is down. Only the vacuum, the alert feed and the
+Talk to your home chat box need the internet.
 
 ### Hub
 
@@ -53,6 +54,15 @@ the internet.
   the `generic-aarch64` image, Intel the `ova` image. UTM is the fallback.
 - OPEN: is the Mac mini Apple silicon or Intel? Ask the owner.
 - Add-ons: SSH (used by `make deploy`), HACS, Tailscale.
+
+### Claude (Talk to your home)
+
+Home Assistant's official Anthropic integration adds Claude as a conversation
+agent. With Assist control on, it can act only on the devices exposed to
+Assist. It needs the internet and an Anthropic API key; the key is stored in
+Home Assistant, never in the app. It is paid per use: a typical command costs
+roughly 1 to 3 US cents on Claude Opus 5.5. Buttons, scenes and automations
+stay local and never go through it.
 
 ### Integrations
 
@@ -68,6 +78,7 @@ the internet.
 | Adaptive lighting | Adaptive Lighting (HACS) | |
 | Siri / Apple Home | `homekit` (HomeKit Bridge, core) | Expose chosen scenes and devices only |
 | Presence, push notifications | Home Assistant Companion app on iPhone | |
+| Talk to your home | `anthropic` (core) | Set up in the UI (config entry): API key from the Claude Console, model `claude-opus-5-5`, Assist control on. Needs the internet |
 
 ## 3. Devices (day 1)
 
@@ -85,8 +96,8 @@ the internet.
 | Zigbee door/window sensor | 2 | Front door, balcony door |
 | Zigbee button | 3 | Nightstand, entrance, sofa side table |
 | NFC stickers | set | Nightstand (Good night) |
-| HomePod mini (optional) | 1 | Living room; Apple Home hub + announcements |
-| Redmi Pad SE 8.7" tablet (optional) | 1 | Entrance; runs the app in kiosk mode |
+| HomePod mini (owned) | 1 | Living room; hands-free Siri, Apple Home hub + announcements |
+| iPad (owned) | 1 | Control screen for the app, on a desk or shelf (not wall mounted) |
 
 Standalone motion LED strips (under bed, bathrooms) are not connected to the hub.
 
@@ -132,7 +143,7 @@ stay warm white.
 - Guest room (mamad / shelter): on `sensor.oref_alert` = alert: mamad and
   corridor lights full, TV pauses (only if the TV has an integration), HomePod
   announcement. pre_alert: push notification.
-- Laundry: washer plug power drops after a run → "Laundry's done" push + HomePod.
+- Kitchen and laundry: washer plug power drops after a run → "Laundry's done" push + HomePod.
 - Balcony: balcony door open 5 min while AC on → AC pauses. Olive-tree watering
   reminder every few days, skipped after rain (weather forecast).
 - Vacuum: runs when away; single-room cleaning from the app; notify when bin or
@@ -163,7 +174,7 @@ One git repo, `home`, with two parts:
    no backend of its own. Served by Home Assistant from `/config/www/home/`,
    so it lives at `http://<hub>:8123/local/home/` on the same origin, and talks
    to the WebSocket API through `home-assistant-js-websocket`. Login uses
-   Home Assistant's own OAuth flow; the wall tablet gets its own non-admin user.
+   Home Assistant's own OAuth flow; the iPad gets its own non-admin user.
 
 ### Screens
 
@@ -177,6 +188,14 @@ One git repo, `home`, with two parts:
   wake-time picker and the guest and holiday switches.
 - Vacuum: start, pause, dock, clean one room.
 - Leaving check: what is still on or open, one button to fix it all.
+- Talk to your home: a chat box on the Home screen, on the iPad and the iPhone.
+  You type a request, or say it with the keyboard's dictation mic, such as
+  "make it cosy for a movie but leave the kitchen on". The app sends the text to
+  Home Assistant's `conversation/process` WebSocket command with the Claude
+  agent's `agent_id`, then shows Claude's reply and which devices changed. It
+  covers what the fixed scenes don't and never replaces them. If the internet
+  or Claude is down, it says so in one line and the rest of the app keeps
+  working. The app never holds the API key.
 - Setup: every entity the config expects, greyed out until it exists in Home
   Assistant, so the app doubles as the install checklist.
 
@@ -228,10 +247,19 @@ south. Rectangles are [x0,x1]×[y0,y1].
 3. Control: lights, curtains, AC and scenes from the app.
 4. Routines as code: all section 4 automations as YAML packages, each with a
    toggle in the app.
-5. Deploy and tablet: `make deploy` checks the config on the hub, copies
-   `ha-config/` and the built app over the SSH add-on, then reloads. Tablet in
-   kiosk mode; app installed to the iPhone home screen.
-6. Polish: vacuum rooms, leaving check, energy view.
+5. Deploy and iPad: `make deploy` checks the config on the hub, copies
+   `ha-config/` and the built app over the SSH add-on, then reloads. Installed
+   to the iPhone and iPad home screens; on the iPad, Guided Access keeps it in
+   the app.
+6. Talk to your home: add the Anthropic integration in the Home Assistant UI
+   with an API key from the Claude Console, choose model `claude-opus-5-5`, and
+   turn on Assist control. Expose only lights, curtains, the AC, plugs, the
+   vacuum and scenes, and leave out the alert sensor and anything
+   safety-related. Give the agent short instructions: warm white light only,
+   never coloured light, and ask before turning everything off. Then build the
+   chat box. On the test bench, use a separate API key with a low monthly spend
+   limit.
+7. Polish: vacuum rooms, leaving check, energy view.
 
 ## 6. Risks that affect the code
 
@@ -239,6 +267,8 @@ south. Rectangles are [x0,x1]×[y0,y1].
   clear "hub offline" state.
 - Internet down: vacuum and oref_alert unavailable; the app shows them as
   unavailable, not broken.
+- Internet or Claude down: the chat box says so in one line; the rest of the
+  app keeps working. Buttons, scenes and automations never depend on Claude.
 - A smart bulb's wall switch turned off: the light goes `unavailable`; show it
   as such in room sheets and the leaving check.
 - Community integrations (oref_alert, Adaptive Lighting) can break after
