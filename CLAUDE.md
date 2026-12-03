@@ -56,7 +56,6 @@ into earlier milestones.
 
 ## Open questions (ask when relevant)
 
-- Is the Mac mini Apple silicon or Intel? (Decides the HAOS image.)
 - Exact Govee floor lamp model, and whether it and the T2 offer LAN control.
 - Does the mamad have its own AC unit?
 - TV model (for the "pause TV" step in the alert routine).

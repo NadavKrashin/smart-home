@@ -52,7 +52,7 @@ Talk to your home chat box need the internet.
   (https://www.home-assistant.io/installation/macos/): VirtualBox, bridged
   network adapter, at least 2 GB RAM and 2 CPUs, UEFI on. Apple silicon uses
   the `generic-aarch64` image, Intel the `ova` image. UTM is the fallback.
-- OPEN: is the Mac mini Apple silicon or Intel? Ask the owner.
+- The Mac mini is Apple silicon (owner, 3 Dec 2026): the `generic-aarch64` image.
 - Add-ons: SSH (used by `make deploy`), HACS, Tailscale.
 
 ### Claude (Talk to your home)
