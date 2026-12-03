@@ -44,7 +44,7 @@ automation:
 
   - id: living_curtains_at_dusk
     alias: Living curtains at dusk
-    description: The living-room curtains close 30 minutes after sunset.
+    description: The curtains (living room and bedroom) close 30 minutes after sunset.
     triggers:
       # The 30 minutes are also in scenes.yaml (Evening): change both.
       - trigger: sun
@@ -53,7 +53,7 @@ automation:
     actions:
       - action: cover.close_cover
         target:
-          entity_id: group.living_curtains
+          entity_id: group.home_curtains
 
   - id: corridor_night_path
     alias: Corridor night path

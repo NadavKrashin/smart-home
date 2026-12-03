@@ -4,14 +4,19 @@
 automation:
   - id: home_away
     alias: Home away
-    description: Away when Nadav's phone leaves home (unless Guest mode is on).
+    description: Away when Nadav's phone has been away from home for 3 minutes (unless Guest mode is on).
     triggers:
+      # Only a real move from home to a known other place: losing the phone's
+      # tracker is not leaving. And only once it has lasted, so that a location
+      # blip does not switch everything off and start the vacuum.
       - trigger: state
         entity_id: person.nadav
         from: home
         not_to:
           - unavailable
           - unknown
+        # chosen: 3 minutes
+        for: "00:03:00"
     actions:
       - action: script.turn_on
         target:
@@ -33,12 +38,15 @@ automation:
         entity_id: input_boolean.guest_mode
         state: "off"
       # Nobody was home: the phone is still away, or only just arrived (its
-      # location often updates before the door opens).
+      # location often updates before the door opens). Guest mode is off here,
+      # so "nobody home" is the phone in a known other place; while the phone
+      # is unknown there is no Welcome.
       # chosen: "just arrived" is the last 10 minutes
       - condition: template
         value_template: >-
-          {{ not is_state('person.nadav', 'home')
-             or now() - states.person.nadav.last_changed < timedelta(minutes=10) }}
+          {{ is_state('binary_sensor.home_occupied', 'off')
+             or (is_state('person.nadav', 'home')
+                 and now() - states.person.nadav.last_changed < timedelta(minutes=10)) }}
     actions:
       - action: script.turn_on
         target:

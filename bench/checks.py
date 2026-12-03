@@ -27,6 +27,7 @@ DEFAULT_TIMES = {
 
 LIGHTS = planned("light.")
 BEDSIDE_LAMPS = ["light.master_bedside_left", "light.master_bedside_right"]
+CURTAINS = planned("cover.")
 LIVING_CURTAINS = ["cover.living_curtain_left", "cover.living_curtain_right"]
 MOVIE_KEEPS_ON = ["light.living_tv_backlight", "light.living_arc_lamp"]
 HOLIDAY_LAMPS = ["light.living_mushroom_lamp", "light.govee_floor_lamp"]
@@ -210,6 +211,15 @@ def evening(t: Tester) -> None:
     t.run_scene("script.scene_evening")
     t.expect("lamps warm 2700K", "light.living_arc_lamp", lit(60))
     t.expect("TV backlight warm", "light.living_tv_backlight", lit(40))
+    # The curtains follow the real sun (from 30 minutes after sunset), which
+    # cannot be faked: which of the two is checked depends on when this runs.
+    elevation = t.state("sun.sun")["attributes"]["elevation"]
+    if elevation > 0:
+        t.stays("by day: the curtains are left open", "cover.master_curtain", is_state("open"))
+    elif elevation < -8:
+        t.expect_each("after dark: every curtain closes", CURTAINS, is_state("closed"))
+    else:
+        t.skip("the curtains", "the sun is just below the horizon: run it by day or after dark")
 
 
 @check("script.scene_dinner")
@@ -252,6 +262,7 @@ def good_night(t: Tester) -> None:
         t.call("script.turn_on", "script.scene_good_night", variables={"bedside_seconds": 4})
         t.expect_each("every other light off", [light for light in LIGHTS if light not in BEDSIDE_LAMPS], off)
         t.expect_each("bedside lamps 10%", BEDSIDE_LAMPS, lit(10))
+        t.expect("bedroom curtain closed", "cover.master_curtain", is_state("closed"))
     t.expect_each("bedside lamps off after the wait", BEDSIDE_LAMPS, off)
 
     t.helper("balcony_door", False)
@@ -355,12 +366,34 @@ def entrance_button(t: Tester) -> None:
 @check("automation.home_away")
 def leaving_home(t: Tester) -> None:
     """Leaving home"""
+    away = "automation.home_away"
     t.call("light.turn_on", "light.guest_ceiling")
-    t.helper("nadav_home", False)
-    t.expect("Away", "light.guest_ceiling", off)
-    t.expect("nobody home", "binary_sensor.home_occupied", off)
+    with t.not_triggered("the phone leaves: no Away yet", away):
+        t.helper("nadav_home", False)
+    t.stays("  ...the lights are still on", "light.guest_ceiling", on)
+    t.expect("  ...but nobody is home", "binary_sensor.home_occupied", off)
+    # The three minutes away, skipped: started as its trigger would start it.
+    # (Not checked: that coming back within the three minutes calls it off.)
+    t.trigger(away)
+    t.expect("away for 3 minutes: Away", "light.guest_ceiling", off)
     t.helper("nadav_home", True)
     t.expect("coming home: someone home", "binary_sensor.home_occupied", on)
+
+
+@check()
+def presence_not_known(t: Tester) -> None:
+    """Presence not known counts as home"""
+    # The phone not set up yet, or its tracker lost.
+    with t.forced("person.nadav", "unavailable"):
+        t.stays("the phone is unavailable: still someone home", "binary_sensor.home_occupied", on)
+    with t.forced("person.nadav", "unknown"):
+        t.stays("the phone is unknown: still someone home", "binary_sensor.home_occupied", on)
+        welcome = "automation.entrance_welcome"
+        with (
+            t.forced("sun.sun", "below_horizon"),
+            t.not_triggered("  ...so no Welcome at the door after dark", welcome),
+        ):
+            t.helper("front_door", True)
 
 
 @check("automation.entrance_welcome")
@@ -405,8 +438,7 @@ def sunset(t: Tester) -> None:
 def curtains_at_dusk(t: Tester) -> None:
     """Curtains at dusk"""
     t.trigger("automation.living_curtains_at_dusk")
-    t.expect_each("30 minutes after sunset: living curtains close", LIVING_CURTAINS, is_state("closed"))
-    t.stays("the bedroom curtain is left alone", "cover.master_curtain", is_state("open"))
+    t.expect_each("30 minutes after sunset: every curtain closes", CURTAINS, is_state("closed"))
 
 
 @check("automation.living_too_warm")

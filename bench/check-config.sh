@@ -3,6 +3,7 @@
 #
 #   check-config.sh bench   the bench: ha-config/packages + fake devices
 #   check-config.sh hub     ha-config/ exactly as it is deployed to the hub
+#                           (a copy, with the UI's own files added empty)
 #
 # check_config exits 0 for some integration-level errors, so the output is
 # also scanned: any error or warning fails the check.
@@ -14,9 +15,7 @@ compose() {
   docker compose -f "$here/docker-compose.yaml" "$@"
 }
 
-# Create the mounted directories ourselves. If Docker has to create them they
-# end up owned by root, and the app build can no longer write to app/dist.
-mkdir -p "$here/.run" "$here/../app/dist"
+"$here/prepare.sh"
 
 case "${1:-}" in
   bench)
@@ -24,8 +23,10 @@ case "${1:-}" in
       python -m homeassistant --script check_config --config /config 2>&1) || status=$?
     ;;
   hub)
-    out=$(compose run --rm --no-deps -T -v "$here/../ha-config:/hub:ro" homeassistant \
-      sh -c 'cp -r /hub /tmp/hub && python -m homeassistant --script check_config --config /tmp/hub' 2>&1) || status=$?
+    out=$(compose run --rm --no-deps -T -v "$here/../ha-config:/hub:ro" \
+      -v "$here/prepare.sh:/prepare.sh:ro" homeassistant \
+      sh -c 'cp -r /hub /tmp/hub && /prepare.sh /tmp/hub &&
+             python -m homeassistant --script check_config --config /tmp/hub' 2>&1) || status=$?
     ;;
   *)
     echo "usage: $0 bench|hub" >&2

@@ -260,7 +260,8 @@ Added for milestone 4 (not in the doc yet):
 - Reading light (the nightstand button's two presses): `script.master_reading_light`
 - Sets of devices, each listed once and used by the scenes and routines:
   `group.home_lights` (every light above), `group.living_lamps`,
-  `group.master_bedside_lamps`, `group.living_curtains`, and
+  `group.master_bedside_lamps`, `group.living_curtains`, `group.home_curtains`
+  (all three curtains), and
   `group.home_timed_scenes` (the scenes that keep running: a fade or a timer)
 - Times, set on the Routines screen: `input_datetime.office_work_start`,
   `input_datetime.office_work_end`, `input_datetime.home_night_start`,

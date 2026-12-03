@@ -48,6 +48,16 @@ group:
       - light.master_bedside_left
       - light.master_bedside_right
 
+  # Every curtain: what closes at dusk.
+  home_curtains:
+    name: All curtains
+    icon: mdi:curtains-closed
+    entities:
+      - cover.living_curtain_left
+      - cover.living_curtain_right
+      - cover.master_curtain
+
+  # The living-room pair: what Morning always opens and Movie closes.
   living_curtains:
     name: Living curtains
     icon: mdi:curtains

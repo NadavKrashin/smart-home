@@ -14,7 +14,7 @@ help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
 bench: ## Start the test bench at http://localhost:8123 (login bench / bench)
-	@mkdir -p bench/.run app/dist
+	@bench/prepare.sh
 	$(COMPOSE) up -d
 	@$(BENCHCTL) setup
 
@@ -29,7 +29,7 @@ bench-logs: ## Follow the bench's Home Assistant log
 	$(COMPOSE) logs -f
 
 reload: ## (Re)start the bench so it picks up YAML changes
-	@mkdir -p bench/.run app/dist
+	@bench/prepare.sh
 	$(COMPOSE) up -d --force-recreate
 	@$(BENCHCTL) setup
 
@@ -48,7 +48,7 @@ lint-python:
 	ruff format --check bench
 
 lint-shell:
-	shellcheck bench/check-config.sh
+	shellcheck bench/*.sh
 
 check: ## Home Assistant config check: the hub config, then the bench config
 	bench/check-config.sh hub

@@ -2,6 +2,11 @@
 .env
 secrets.yaml
 
+# Made in the Home Assistant UI on the hub: the hub's own files (ha-config/configuration.yaml)
+/ha-config/automations.yaml
+/ha-config/scripts.yaml
+/ha-config/scenes.yaml
+
 # Test bench runtime state (HA database, .storage, logs)
 bench/.run/
 

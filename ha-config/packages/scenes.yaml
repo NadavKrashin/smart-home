@@ -154,7 +154,7 @@ script:
         then:
           - action: cover.close_cover
             target:
-              entity_id: group.living_curtains
+              entity_id: group.home_curtains
 
   scene_dinner:
     alias: Dinner
@@ -229,8 +229,8 @@ script:
     alias: Good night
     icon: mdi:weather-night
     description: >-
-      Everything off, bedside lamps 10% for two minutes, then off. One message
-      if the balcony door is open or the AC is on.
+      Everything off, bedroom curtain closed, bedside lamps 10% for two
+      minutes, then off. One message if the balcony door is open or the AC is on.
     mode: restart
     fields:
       bedside_seconds:
@@ -257,6 +257,12 @@ script:
         data:
           brightness_pct: 10
           color_temp_kelvin: 2700
+      # Usually closed since dusk already; this is for an early night or a
+      # curtain opened again.
+      - action: cover.close_cover
+        continue_on_error: true
+        target:
+          entity_id: cover.master_curtain
       - variables:
           left_as_is: >-
             {{ (['the balcony door is open'] if is_state('binary_sensor.balcony_door', 'on') else [])

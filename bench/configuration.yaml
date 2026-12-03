@@ -9,6 +9,7 @@
 # - New hub configuration goes in a package under ha-config/packages, never in
 #   ha-config/configuration.yaml: this file is a hand-made copy of that one
 #   and would not get it.
+# - What ha-config/configuration.yaml does have is repeated here, word for word.
 # - Files in bench/packages are named bench_*.yaml. Packages are keyed by file
 #   name, so a bench file named like a real one would silently replace it.
 default_config:
@@ -24,3 +25,9 @@ homeassistant:
   country: IL
   currency: ILS
   packages: !include_dir_named packages
+
+# As on the hub: what is made in the Home Assistant UI. On the bench the files
+# are in bench/.run and start empty (bench/prepare.sh).
+automation ui: !include automations.yaml
+script ui: !include scripts.yaml
+scene ui: !include scenes.yaml

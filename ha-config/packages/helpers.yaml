@@ -172,10 +172,13 @@ template:
             {{ now() >= today_at(setting) and dark_morning }}
           {% endif %}
 
-      # Nadav is home, or Guest mode says someone else is.
+      # Nadav is home, or Guest mode says someone else is. Not knowing counts as
+      # home (the phone is not set up yet, or its tracker is lost): only a known
+      # other place means nobody is home.
       - default_entity_id: binary_sensor.home_occupied
         unique_id: home_occupied
         name: Someone home
         device_class: occupancy
         state: >-
-          {{ is_state('person.nadav', 'home') or is_state('input_boolean.guest_mode', 'on') }}
+          {{ states('person.nadav') in ['home', 'unknown', 'unavailable']
+             or is_state('input_boolean.guest_mode', 'on') }}
