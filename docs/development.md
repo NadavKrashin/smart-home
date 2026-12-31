@@ -28,6 +28,7 @@ Each fact has one home:
 | How a state becomes text or colour | `app/src/model.ts` (pure, unit tested) |
 | How each kind of device is controlled | `app/src/components/kinds.tsx` |
 | Talking to Home Assistant | `app/src/hass.ts` (`call` is the only way to change anything) |
+| What to buy, and why | `supplies/` ([README](../supplies/README.md)); its numbers are `Settings` in `model.py` |
 | Fake devices | `bench/packages/bench_devices.yaml` (never deployed) |
 
 ## Conventions
@@ -57,7 +58,8 @@ Each fact has one home:
 
 | Command | What it proves |
 | --- | --- |
-| `make lint` | YAML (yamllint), the bench's Python (ruff) and shell (shellcheck) |
+| `make lint` | YAML (yamllint), Python (ruff) and shell (shellcheck) |
+| `make supplies-test` | The supplies list: buy, check or skip, and that a delivery counts once in any order of events |
 | `make check` | Home Assistant accepts the hub config on its own, and the bench config |
 | `make app-lint` | Biome and the TypeScript compiler |
 | `make app-test` | Display logic, connection handling, drafts, and that the app matches plan.md |

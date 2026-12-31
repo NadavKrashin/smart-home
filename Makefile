@@ -5,13 +5,14 @@ BENCHCTL := python3 bench/benchctl.py
 
 .PHONY: help bench bench-down bench-reset bench-logs reload press \
 	lint lint-yaml lint-python lint-shell check smoke smoke-quick test \
+	supplies-test supplies-replay \
 	dev app-build app-lint app-test e2e
 
 # One bench, one Docker project: targets must not run side by side (`make -j`).
 .NOTPARALLEL:
 
 help: ## Show this help
-	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
 
 bench: ## Start the test bench at http://localhost:8123 (login bench / bench)
 	@bench/prepare.sh
@@ -38,14 +39,14 @@ press: ## Simulate a button: make press BUTTON=sofa PRESS=double
 
 # Needs yamllint, ruff and shellcheck on the PATH (README; CI pins the versions).
 # The app has its own: make app-lint.
-lint: lint-yaml lint-python lint-shell ## Lint: YAML, the bench's Python and shell
+lint: lint-yaml lint-python lint-shell ## Lint: YAML, Python and shell
 
 lint-yaml:
 	yamllint --strict .
 
 lint-python:
-	ruff check bench
-	ruff format --check bench
+	ruff check bench supplies
+	ruff format --check bench supplies
 
 lint-shell:
 	shellcheck bench/*.sh
@@ -59,6 +60,16 @@ smoke: reload smoke-quick ## Restart the bench, check the planned entities, run 
 
 smoke-quick: ## The same checks on the bench as it runs now, without the restart
 	$(BENCHCTL) smoke $(if $(K),-k "$(K)")
+
+# --- Household supplies (supplies/README.md) ---------------------------------
+
+supplies-test: ## Tests of the supplies engine (no bench needed)
+	python3 -m unittest discover -s supplies/tests -t .
+
+# Your own file: make supplies-replay FILE=supplies/private/home.json GAP=7
+FILE ?= supplies/examples/household.json
+supplies-replay: ## Replay past grocery orders: what would the list have said?
+	@python3 -m supplies $(FILE) $(if $(GAP),--gap $(GAP))
 
 # --- The app ------------------------------------------------------------------
 
@@ -81,4 +92,4 @@ app-test: app/node_modules ## App unit tests (includes: app matches docs/plan.md
 e2e: app-build bench ## Browser tests: the built app, served by the bench
 	cd app && npx playwright test
 
-test: lint check app-lint app-test smoke e2e ## Everything CI runs
+test: lint supplies-test check app-lint app-test smoke e2e ## Everything CI runs

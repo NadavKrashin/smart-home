@@ -10,6 +10,9 @@ secrets.yaml
 # Test bench runtime state (HA database, .storage, logs)
 bench/.run/
 
+# Household supplies: your own receipts and readings (this repo is public)
+/supplies/private/
+
 # App: dependencies, build, browser-test output
 node_modules/
 dist/

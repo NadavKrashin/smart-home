@@ -30,6 +30,9 @@ Section 5 is the build brief and its milestones.
   yet). Device pairing stays in the HA UI.
 - `bench/`: the local test bench: Home Assistant in Docker with fake devices,
   and the smoke test (`benchctl.py`, `smoke.py`, `checks.py`). Never deployed.
+- `supplies/`: household supplies (milestone 7): the decision engine, plain Python
+  with no dependencies. `supplies/README.md` has the file format. Real receipts
+  only in `supplies/private/` (git-ignored; the repo is public).
 - `app/`: the PWA (TypeScript, Vite, Preact, `home-assistant-js-websocket`).
   Deployed to `/config/www/home/` and served at `/local/home/index.html`.
 
@@ -65,7 +68,9 @@ Milestones 1 (test bench), 2 (read-only dashboard), 3 (control: lights,
 curtains, AC, plugs and scenes from the app) and 4 (routines as code, with the
 Routines screen) are done. Next: 5 (deploy and iPad); the hub is not installed
 yet (`docs/hub-setup.md`). "Talk to your home" is milestone 6, built after
-deploy; don't fold it into earlier milestones. What waits for hardware is
+deploy; don't fold it into earlier milestones. Of milestone 7 (household
+supplies), step 1, the decision engine, is done; the next step needs the
+owner's go-ahead. What waits for hardware is
 listed at the end of `docs/development.md`.
 
 ## Open questions (ask when relevant)
@@ -82,6 +87,7 @@ listed at the end of `docs/development.md`.
 - The iPhone's notify action name (exists once the Companion app is installed);
   `script.notify_nadav` needs it to reach the phone.
 - Which iPad and iPadOS version? The app needs iPadOS 16.2 or later.
+- Supplies: which supermarket is the first one to support (step 3)?
 - Which room is the washing machine in, and where exactly are the doors? (The
   floor plan's door marks are guesses.)
 
@@ -92,9 +98,11 @@ lists them.
 
 - `make bench` / `make reload`: start the bench at http://localhost:8123
   (login `bench` / `bench`) / restart it after changing YAML.
-- `make test`: everything CI runs (`lint`, `check`, `app-lint`, `app-test`,
-  `smoke`, `e2e`).
+- `make test`: everything CI runs (`lint`, `supplies-test`, `check`, `app-lint`,
+  `app-test`, `smoke`, `e2e`).
 - `make lint`: yamllint, ruff and shellcheck. `make app-lint`: Biome and tsc.
+- `make supplies-test` / `make supplies-replay FILE=... GAP=7`: the supplies
+  engine's tests / replay past grocery orders (no bench needed).
 - `make check`: Home Assistant config check, for `ha-config/` alone and for the bench.
 - `make smoke`: restart the bench, then check every planned entity, scene and
   routine. `make smoke K=corridor` runs matching checks; `make smoke-quick`

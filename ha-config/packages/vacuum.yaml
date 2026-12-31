@@ -1,5 +1,5 @@
 # Vacuum (plan.md section 4). It runs when you leave: that is the Away scene.
-# Single-room cleaning from the app comes with milestone 7.
+# Single-room cleaning from the app comes with milestone 8.
 
 template:
   # When the vacuum last started cleaning, however it was started. The Away

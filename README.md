@@ -9,6 +9,7 @@ custom control app. The plan, and the source of truth, is
 | `ha-config/` | Home Assistant YAML that gets deployed to the hub. Logic lives in `packages/`. |
 | `bench/` | Local test bench: Home Assistant in Docker with fake devices. |
 | `app/` | The control app: a PWA (TypeScript, Vite, Preact) served by Home Assistant itself. |
+| `supplies/` | Household supplies: what to add to the next grocery order. So far the decision engine ([README](supplies/README.md)). |
 | `docs/plan.md` | The plan: devices, behaviour, entity names, floor plan. |
 | `docs/development.md` | How the parts fit, conventions, and recipes for adding a device, scene, routine or time. |
 | `docs/hub-setup.md` | One-time manual steps to install Home Assistant on the Mac mini. |
@@ -94,6 +95,7 @@ How it works:
 
 ## CI
 
-Every push runs the linters, Home Assistant's config check (the hub config on
-its own, then the bench config), the app's lint, type-check and unit tests, the
-bench smoke test, and the browser tests. `make test` runs the same locally.
+Every push runs the linters, the supplies engine's tests, Home Assistant's
+config check (the hub config on its own, then the bench config), the app's
+lint, type-check and unit tests, the bench smoke test, and the browser tests.
+`make test` runs the same locally.

@@ -185,6 +185,29 @@ stay warm white.
   start the vacuum, is the balcony door open?
 - Energy: monthly usage per plug.
 
+### Household supplies (milestone 7)
+
+One question before each grocery order: if this is skipped now, will it run out
+before the delivery after this one?
+
+- Each product gets one of three answers, with the reason: **buy**, **check**
+  (one tap: plenty, low or out) or **skip**. At most three questions per order.
+  If something runs out before the delivery even arrives, a small top-up is
+  listed apart.
+- Buy only what is certainly needed. When it depends on something nobody can
+  see (a bag that was delivered but is not on the shelf), ask.
+- One source sets each quantity. Where there is a scale, a delivery never adds
+  to it, so a late or duplicate invoice cannot count twice. A spare in its own
+  slot is bought once when it leaves the slot. A product known only from
+  receipts is never bought without asking.
+- Two days of buffer. Until the following delivery is known: 14 days for what
+  keeps, 7 for fresh food.
+- It never places an order and never picks a paid substitute.
+- The service that keeps the list runs on the Mac mini, next to the hub. The app
+  still talks only to Home Assistant, and the home keeps working without the
+  service. It is never exposed to Assist.
+- Receipts and photos stay out of git.
+
 ## 5. The control app: build brief
 
 Home Assistant does the device work; the app is a calm, fast front end shaped
@@ -192,7 +215,7 @@ around this apartment rather than a generic dashboard.
 
 ### What gets built
 
-One git repo (`smart-home`) with two parts:
+One git repo (`smart-home`) with three parts:
 
 1. `ha-config/`: Home Assistant configuration as code. YAML packages for
    helpers (guest mode, holiday mode, the times), scenes, scripts,
@@ -203,6 +226,8 @@ One git repo (`smart-home`) with two parts:
    so it lives at `http://<hub>:8123/local/home/index.html` on the same origin, and talks
    to the WebSocket API through `home-assistant-js-websocket`. Login uses
    Home Assistant's own OAuth flow; the iPad gets its own non-admin user.
+3. `supplies/`: the household supplies list (milestone 7), in Python without
+   dependencies.
 
 ### Screens
 
@@ -338,7 +363,23 @@ south. Rectangles are [x0,x1]×[y0,y1].
    never coloured light, and ask before turning everything off. Then build the
    chat box. On the test bench, use a separate API key with a low monthly spend
    limit.
-7. Polish: vacuum rooms, leaving check, energy view.
+7. Household supplies (section 4), one step at a time; a step starts only if the
+   one before it proved useful:
+   1. The decision engine, and a replay of past orders with made-up receipts.
+      No hub, account or hardware.
+   2. The Mac mini service, its connection to Home Assistant and a Supplies
+      screen, on the test bench. Its entity ids join the naming convention then.
+      To solve there: a rejected correction must reach the app as a failure
+      (`rest_command` only logs it, and `script.turn_on` does not wait); a
+      certificate Home Assistant trusts; the list within the 16 KB of
+      attributes the history keeps; the last list stays visible, marked as
+      old, while the service is down.
+   3. One real shop's final invoices.
+   4. One scale. Washing-machine runs join the detergent estimate here.
+   5. Cameras, only where a scale or a switch cannot answer.
+
+   Anything live waits for milestone 5.
+8. Polish: vacuum rooms, leaving check, energy view.
 
 ## 6. Risks that affect the code
 

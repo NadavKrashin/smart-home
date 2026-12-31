@@ -1,6 +1,6 @@
-# Lint rules for the bench's Python (`make lint`). Kept small on purpose.
+# Lint rules for the Python in bench/ and supplies/ (`make lint`). Kept small on purpose.
 line-length = 120
-# The oldest Python the bench scripts should run on (macOS ships 3.9).
+# The oldest Python both should run on (macOS ships 3.9).
 target-version = "py39"
 
 [lint]
